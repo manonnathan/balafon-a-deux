@@ -1,0 +1,7 @@
+# Sorties de construction Jenga
+Build/
+# Le kit NKCanvasReseau se copie à la main (83 Mo), il ne va pas dans le dépôt
+Kits/
+# Fichiers produits par Jenga / NKCode
+logs/
+pyrightconfig.json
