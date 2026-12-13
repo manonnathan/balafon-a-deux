@@ -1,0 +1,45 @@
+# =============================================================================
+# balafon.jenga — l'espace Jenga du projet « Le balafon, à deux » (AN2-J09).
+# AUTEUR : TENDA FOPA IGOR LOIC (B) — préparé avec l'aide de Claude (voir CREDITS.md)
+#
+# Construire (à la racine du dépôt) :
+#     <NKCode>\tools\jenga.cmd build --config Debug
+#
+# Le kit NKCanvasReseau 1.1.0 n'est PAS dans le dépôt (83 Mo, voir .gitignore) :
+# chacun le copie dans Kits\NKCanvasReseau\ à la racine, ou dans
+# %LOCALAPPDATA%\Jenga\kits\. loadkit() le trouve à ces deux endroits.
+# Tous les chemins partent de %{wks.location} (la racine du dépôt).
+# =============================================================================
+from Jenga import *
+
+with workspace("Balafon", location="."):
+    configurations(["Debug", "Release"])
+    loadkit("NKCanvasReseau")
+
+    # Les tests console de la logique (regles/) : aucune fenêtre, aucun son, aucun réseau.
+    # Un projet par test ; lancés par tests\lancer_tests.bat (même liste).
+    for test in ["test_etapes", "test_lecteur", "test_juge"]:
+        with project(test):
+            consoleapp()
+            language("C++")
+            cppdialect("C++17")
+            location("%{wks.location}")
+            includedirs(["%{wks.location}"])
+            files([
+                "%{wks.location}/regles/**.cpp",
+                "%{wks.location}/tests/" + test + ".cpp",
+            ])
+            usenkcanvasreseau()
+
+    # Le jeu (S2, Igor) : la fenêtre, le balafon, les notes, les touches.
+    with project("balafon"):
+        consoleapp()
+        language("C++")
+        cppdialect("C++17")
+        location("%{wks.location}")
+        includedirs(["%{wks.location}"])
+        files([
+            "%{wks.location}/regles/**.cpp",
+            "%{wks.location}/ecran/**.cpp",
+        ])
+        usenkcanvasreseau()
