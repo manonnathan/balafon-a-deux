@@ -1,0 +1,8 @@
+# Fichier d'essai de tests/test_lecteur.cpp : ne pas modifier sans changer le test.
+titre Morceau de test
+0     0
+400   1
+800   2
+1200  3
+1600  4
+2000  5
