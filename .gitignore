@@ -5,3 +5,6 @@ Kits/
 # Fichiers produits par Jenga / NKCode
 logs/
 pyrightconfig.json
+sauvegarde.txt
+sauvegarde.txt.tmp
+sauvegarde.txt.bak

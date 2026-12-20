@@ -4,6 +4,9 @@
 // S2 : le balafon, les notes qui arrivent, une touche par lame (Q S D F J K L M
 //      en AZERTY), l'animation de la lame et du mot du jugement, le score en
 //      NKFont, la mesure du temps d'image.
+// S4 (Nathan) : la sauvegarde (regles/Sauvegarde.h) — réglages, meilleurs scores et partie
+//      en cours, écrite toutes les secondes pendant la partie : après une fermeture brutale,
+//      R reprend la partie là où elle était ; X coupe le son, flèches haut/bas : volume.
 // S3 : trois modes
 //   - SOLO      : le morceau, jugé par la Partie (regles/Partie.h) ;
 //   - CALIBRAGE : un clic tous les 500 ms sur l'horloge du son ; le joueur frappe
@@ -23,8 +26,10 @@
 //             --rejoindre <ip> [port]  à deux : je rejoins
 //             --auto                un automate joue (essais et mesures)
 //             --images N            s'arrête seul après N images et écrit la mesure
+//             --sauvegarde <chemin> (défaut : sauvegarde.txt)
+//             --reprendre           reprend tout de suite la partie interrompue
 // Touches   : lames Q S D F J K L M ; Espace recommence (solo) ou frappe (calibrage) ;
-//             C calibrage (solo) ; Échap quitte.
+//             C calibrage (solo) ; R reprendre ; X couper le son ; haut/bas volume ; Échap quitte.
 // AUTEUR : TENDA FOPA IGOR LOIC (B) — préparé avec l'aide de Claude (voir CREDITS.md)
 // =============================================================================
 #include "NKCanvas/App/NkCanvasGuiApp.h"
@@ -38,6 +43,7 @@
 #include "regles/Calibrage.h"
 #include "regles/LecteurMorceau.h"
 #include "regles/Partie.h"
+#include "regles/Sauvegarde.h"
 #include "reseau/Duel.h"
 #include "reseau/Liaison.h"
 #include "son/SonBalafon.h"
@@ -59,6 +65,12 @@ namespace {
 	bool gCalibrer = false;
 	bool gAuto = false;
 	int64 gDecalage = 0;
+	bool gDecalageDonne = false;
+	bool gReprendre = false;
+	NkString gCheminSauvegarde = "sauvegarde.txt";
+
+	/// Pendant une partie, la sauvegarde est réécrite au plus une fois par seconde (si quelque chose a changé).
+	constexpr float64 SAUVEGARDE_PERIODE_MS = 1000.0;
 
 	/// Solo : les notes commencent 2 s après le lancement, le temps de les voir descendre.
 	constexpr int64 AVANCE_SOLO_MS = 2000;
@@ -117,8 +129,15 @@ namespace {
 				if (!r.Ok()) {
 					logger.Error("[balafon] morceau {0} : {1} (ligne {2})", gCheminMorceau.CStr(), NomErreur(r.erreur), r.ligne);
 				}
-				mDecalageMs = gDecalage;
+				// S4 : la sauvegarde d'abord (réglages, meilleurs scores, partie interrompue).
+				const SourceSauvegarde src = ChargerSauvegarde(gCheminSauvegarde.CStr(), mSauvegarde);
+				logger.Info("[sauvegarde] {0} : {1}", gCheminSauvegarde.CStr(), NomSourceSauvegarde(src));
+				const Reglages &rg = mSauvegarde.reglages;
+				mDecalageMs = gDecalageDonne ? gDecalage : rg.decalageMs;
+				mSon.ChangerVolumeMusique(static_cast<float32>(rg.volumeMusiquePct) / 100.f);
+				mSon.ChangerVolumeEffets(static_cast<float32>(rg.volumeEffetsPct) / 100.f);
 				mSon.Demarrer();
+				mSon.Couper(rg.coupe);
 				if (gMode == Mode::Duo) {
 					const bool ok = gRole == reseau::RoleDuel::Hote ? mLiaison.Accueillir(gPort)
 																	: mLiaison.Rejoindre(gHote.CStr(), gPort);
@@ -127,8 +146,15 @@ namespace {
 					}
 					mAvanceMs = 0;
 				}
+				const bool interrompue = gMode == Mode::Solo && mSauvegarde.partie.presente &&
+										 mSauvegarde.partie.morceau == gCheminMorceau;
 				if (gCalibrer) {
 					OuvrirCalibrage();
+				} else if (interrompue && gReprendre) {
+					Reprendre();
+				} else if (interrompue && !gAuto) {
+					mRepriseProposee = true; // le joueur choisit : R ou Espace
+					mSon.LancerMusique(30000);
 				} else if (gMode == Mode::Solo) {
 					LancerSolo();
 				}
@@ -152,6 +178,24 @@ namespace {
 					}
 					return true;
 				}
+				if (k == NkKey::NK_X) {
+					mSauvegarde.reglages.coupe = !mSauvegarde.reglages.coupe;
+					mSon.Couper(mSauvegarde.reglages.coupe);
+					Enregistrer();
+					return true;
+				}
+				if (k == NkKey::NK_UP || k == NkKey::NK_DOWN) {
+					int32 &v = mSauvegarde.reglages.volumeMusiquePct;
+					v += k == NkKey::NK_UP ? 10 : -10;
+					v = v < 0 ? 0 : (v > 100 ? 100 : v);
+					mSon.ChangerVolumeMusique(static_cast<float32>(v) / 100.f);
+					Enregistrer();
+					return true;
+				}
+				if (gMode == Mode::Solo && k == NkKey::NK_R && mRepriseProposee) {
+					Reprendre();
+					return true;
+				}
 				if (gMode == Mode::Solo && k == NkKey::NK_SPACE) {
 					LancerSolo();
 					return true;
@@ -170,6 +214,7 @@ namespace {
 
 			void OnTick(float32 deltaTime) override {
 				const float64 intervalle = mDerniereImage.Reset().milliseconds;
+				mDerniereIntervalleMs = intervalle;
 				(void)mDebutTravail.Reset();
 				if (mImages > 0) {
 					mMesure.Intervalle(intervalle);
@@ -183,6 +228,9 @@ namespace {
 				}
 				if (gMode == Mode::Duo) {
 					TickDuo(); // après la partie : une fin de réponse change de phase dans la même image
+				}
+				if (mJournal.Actif() && mJournal.Change() && mChronoSauvegarde.Elapsed().milliseconds >= SAUVEGARDE_PERIODE_MS) {
+					Enregistrer();
 				}
 				mAnim.Avancer(deltaTime);
 				mMotAge += deltaTime;
@@ -221,6 +269,13 @@ namespace {
 				if (gMode == Mode::Duo) {
 					EcrireMesureReseau();
 				}
+				// Une sortie normale garde aussi la partie en cours : elle pourra être reprise.
+				Enregistrer();
+				if (mEcritures > 0) {
+					logger.Info("[mesure sauvegarde] {0} ecritures ; duree moyenne {1} ms, max {2} ms ; {3} evenements dans le journal",
+								mEcritures, NkPrintf("%.3f", mSommeEcritureMs / mEcritures).CStr(),
+								NkPrintf("%.3f", mMaxEcritureMs).CStr(), (unsigned long long)mSauvegarde.partie.evenements.Size());
+				}
 				mLiaison.Fermer();
 				mSon.Arreter();
 			}
@@ -239,10 +294,53 @@ namespace {
 			void LancerSolo() {
 				mAvanceMs = AVANCE_SOLO_MS;
 				mPartie.Charger(mMorceau);
+				mJournal.Commencer(gCheminMorceau.CStr());
+				mRepriseProposee = false;
 				mSon.LancerMusique(AVANCE_SOLO_MS + mMorceau.DureeMs() + 3000);
 				mJeuEnCours = true;
 				mFinAnnoncee = false;
 				mMotAge = 99.f;
+			}
+
+			/// S4 : rejoue le journal enregistré et repart 2 s avant l'instant où la partie s'était arrêtée.
+			void Reprendre() {
+				const PartieEnCours &enCours = mSauvegarde.partie;
+				mRepriseProposee = false;
+				if (!RejouerPartie(enCours, mMorceau, mPartie)) {
+					logger.Warn("[sauvegarde] reprise refusee : le journal ne redonne pas le meme etat ; nouvelle partie");
+					LancerSolo();
+					return;
+				}
+				mJournal.Reprendre(enCours);
+				// TempsJuge = TempsSon - avance - décalage : au début de la musique, on est à T - 2 s.
+				mAvanceMs = AVANCE_SOLO_MS - enCours.tempsMs;
+				const int64 reste = mMorceau.DureeMs() - enCours.tempsMs;
+				mSon.LancerMusique(AVANCE_SOLO_MS + (reste > 0 ? reste : 0) + 3000);
+				mJeuEnCours = true;
+				mFinAnnoncee = mPartie.EstFinie();
+				mMotAge = 99.f;
+				logger.Info("[sauvegarde] partie reprise a {0} ms : {1} evenements rejoues, score {2}, serie {3}",
+							enCours.tempsMs, (unsigned long long)enCours.evenements.Size(), mPartie.Score(), mPartie.Serie());
+			}
+
+			/// Écrit la sauvegarde (réglages + partie en cours, s'il y en a une).
+			void Enregistrer() {
+				(void)mChronoSauvegarde.Reset();
+				mSauvegarde.reglages.decalageMs = mDecalageMs;
+				if (mJournal.Actif()) {
+					mSauvegarde.partie = mJournal.Etat(mPartie, TempsJugeMs());
+				} else if (gMode == Mode::Solo && !mRepriseProposee) {
+					mSauvegarde.partie.Effacer();
+				}
+				NkChrono c;
+				const bool ok = EcrireSauvegardeSure(gCheminSauvegarde.CStr(), mSauvegarde);
+				const float64 ms = c.Elapsed().milliseconds;
+				++mEcritures;
+				mSommeEcritureMs += ms;
+				mMaxEcritureMs = ms > mMaxEcritureMs ? ms : mMaxEcritureMs;
+				if (!ok) {
+					logger.Warn("[sauvegarde] ecriture impossible : {0}", gCheminSauvegarde.CStr());
+				}
 			}
 
 			void Frapper(int32 lame) {
@@ -260,7 +358,7 @@ namespace {
 					return;
 				}
 				// L'instant est lu au moment de la frappe, pas à l'image suivante.
-				const ResultatFrappe r = mPartie.Frapper(lame, TempsJugeMs());
+				const ResultatFrappe r = mJournal.Frapper(mPartie, lame, TempsJugeMs());
 				mAnim.Frapper(lame, r.jugement);
 				if (r.AToucheUneNote()) {
 					MontrerMot(r.jugement, r.ecartMs);
@@ -270,9 +368,9 @@ namespace {
 
 			void TickPartie() {
 				const int64 t = TempsJugeMs();
-				if (gAuto && gMode == Mode::Duo) {
-					// L'automate frappe chaque note à son instant, avec un petit retard (hôte 15 ms, invité 70 ms).
-					const int64 retard = gRole == reseau::RoleDuel::Hote ? 15 : 70;
+				if (gAuto) {
+					// L'automate frappe chaque note à son instant, avec un petit retard (solo et hôte 15 ms, invité 70 ms).
+					const int64 retard = gMode == Mode::Duo && gRole == reseau::RoleDuel::Invite ? 70 : 15;
 					const Morceau &m = mPartie.LeMorceau();
 					for (usize i = m.PremiereAVenir(); i < m.NombreDeNotes(); ++i) {
 						if (!m.NoteA(i).EstJouee() && m.NoteA(i).tempsMs + retard <= t) {
@@ -280,7 +378,11 @@ namespace {
 						}
 					}
 				}
-				const int32 ratees = mPartie.Avancer(t);
+				const int32 ratees = mJournal.Avancer(mPartie, t);
+				if (ratees > 0 && gAuto) {
+					logger.Info("[auto] {0} note(s) ratee(s) a {1} ms (image de {2} ms)", ratees, t,
+								NkPrintf("%.1f", mMesure.n ? mDerniereIntervalleMs : 0.0).CStr());
+				}
 				if (ratees > 0) {
 					MontrerMot(EtatNote::Ratee, 0);
 					mSon.JouerBruitage(son::Bruitage::Ratee);
@@ -290,6 +392,12 @@ namespace {
 					if (gMode == Mode::Solo) {
 						mSon.JouerBruitage(mPartie.Etat() == EtatPartie::Victoire ? son::Bruitage::Victoire
 																				   : son::Bruitage::Defaite);
+						// S4 : la partie est finie, elle n'est plus à reprendre ; le score entre dans les records.
+						mRecord = mSauvegarde.NoterScore(gCheminMorceau.CStr(), mPartie.Score());
+						mJournal.Arreter();
+						Enregistrer();
+						logger.Info("[partie] finie : {0}, score {1}{2}", NomEtatPartie(mPartie.Etat()), mPartie.Score(),
+									mRecord ? " (record)" : "");
 					} else {
 						// À deux : la réponse est finie, on envoie le score.
 						const Morceau &m = mPartie.LeMorceau();
@@ -381,6 +489,8 @@ namespace {
 					mDecalageMs = mCalibrage.DecalageMs();
 					logger.Info("[calibrage] decalage {0} ms (etendue {1} ms, {2} frappes rejetees)", mDecalageMs,
 								mCalibrage.EtendueMs(), mCalibrage.FrappesRejetees());
+					mSauvegarde.reglages.calibre = true;
+					Enregistrer(); // S4 : le décalage est gardé pour les prochaines parties
 					(void)mChronoFin.Reset();
 				}
 			}
@@ -470,11 +580,18 @@ namespace {
 											 NkPrintf("serie %d  (meilleure %d)", mPartie.Serie(), mPartie.MeilleureSerie()).CStr(),
 											 creme);
 					renderer::NkTexte(dl, FontBody(), 24.f, 16.f, mMorceau.Titre().CStr(), creme);
-					const char *etat = t < 0 ? "Pret ?   (C : calibrage)"
-									   : mPartie.Etat() == EtatPartie::Victoire ? "Victoire ! Espace pour rejouer"
+					const NkString interrompue =
+						NkPrintf("Partie interrompue a %.1f s : R pour la reprendre, Espace pour une nouvelle",
+								 static_cast<float64>(mSauvegarde.partie.tempsMs) / 1000.0);
+					const char *etat = mRepriseProposee ? interrompue.CStr()
+									   : t < 0 ? "Pret ?   (C : calibrage)"
+									   : mPartie.Etat() == EtatPartie::Victoire ? (mRecord ? "Victoire, et record ! Espace pour rejouer"
+																						   : "Victoire ! Espace pour rejouer")
 									   : mPartie.Etat() == EtatPartie::Defaite  ? "Defaite... Espace pour rejouer"
 																				: "";
 					renderer::NkTexte(dl, FontSmall(), 24.f, 16.f + hCorps, etat, creme);
+					renderer::NkTexteADroite(dl, FontSmall(), d.largeur - 24.f, 16.f + hTitre + 20.f,
+											 NkPrintf("record %d", mSauvegarde.MeilleurPour(gCheminMorceau.CStr())).CStr(), creme);
 				} else {
 					renderer::NkTexteADroite(dl, FontTitle(), d.largeur - 24.f, 16.f,
 											 NkPrintf("%d - %d", mDuel.MonTotal(), mDuel.TotalAutre()).CStr(), creme);
@@ -512,8 +629,11 @@ namespace {
 
 				// La mesure du temps d'image et le décalage, en bas à gauche.
 				renderer::NkTexte(dl, FontSmall(), 12.f, d.hauteur - 22.f,
-								  NkPrintf("image %.2f ms (max %.1f)  travail %.2f ms  decalage %+lld ms", mMesure.Moyenne(),
-										   mMesure.maxi, mMesure.MoyenneTravail(), static_cast<long long>(mDecalageMs)).CStr(),
+								  NkPrintf("image %.2f ms (max %.1f)  travail %.2f ms  decalage %+lld ms  %s", mMesure.Moyenne(),
+										   mMesure.maxi, mMesure.MoyenneTravail(), static_cast<long long>(mDecalageMs),
+										   mSauvegarde.reglages.coupe ? "son coupe (X)"
+																	  : NkPrintf("musique %d %% (haut/bas, X coupe)",
+																				 mSauvegarde.reglages.volumeMusiquePct).CStr()).CStr(),
 								  nkgui::NkColor(200, 180, 150, 160));
 			}
 
@@ -554,6 +674,14 @@ namespace {
 
 			Morceau mMorceau;
 			Partie mPartie;
+			Sauvegarde mSauvegarde;     ///< S4 : réglages, records, partie en cours
+			JournalPartie mJournal;     ///< S4 : le journal de la partie solo, pour la reprise
+			NkChrono mChronoSauvegarde;
+			bool mRepriseProposee = false;
+			bool mRecord = false;
+			uint32 mEcritures = 0;
+			float64 mSommeEcritureMs = 0.0;
+			float64 mMaxEcritureMs = 0.0;
 			son::SonBalafon mSon;
 			Calibrage mCalibrage;
 			reseau::Liaison mLiaison;
@@ -576,6 +704,7 @@ namespace {
 			NkChrono mDebutTravail;
 			MesureImages mMesure;
 			uint64 mImages = 0;
+			float64 mDerniereIntervalleMs = 0.0;
 
 			EtatNote mMot = EtatNote::AVenir;
 			int64 mMotEcart = 0;
@@ -587,7 +716,7 @@ namespace {
 NKENTSEU_DEFINE_APP_DATA(([]() {
 	nkentseu::NkAppData d{};
 	d.appName = "Balafon";
-	d.appVersion = "0.3.0";
+	d.appVersion = "0.4.0";
 	return d;
 })());
 
@@ -608,6 +737,11 @@ int nkmain(const nkentseu::NkEntryState &state) {
 			gAuto = true;
 		} else if (a == "--decalage" && suivant && state.args[i + 1].ToInt64(s)) {
 			gDecalage = s;
+			gDecalageDonne = true;
+		} else if (a == "--sauvegarde" && suivant) {
+			gCheminSauvegarde = state.args[i + 1];
+		} else if (a == "--reprendre") {
+			gReprendre = true;
 		} else if (a == "--accueillir") {
 			gMode = Mode::Duo;
 			gRole = reseau::RoleDuel::Hote;

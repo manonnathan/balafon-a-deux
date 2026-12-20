@@ -49,7 +49,7 @@ namespace balafon {
 				void JouerBruitage(Bruitage b);
 
 				/// Volumes [0, 1] et coupure (enregistrés dans la sauvegarde au S4).
-				void ChangerVolumeMusique(float32 v) noexcept { mVolumeMusique = v; }
+				void ChangerVolumeMusique(float32 v) noexcept; ///< s'applique aussi à la musique en cours
 				void ChangerVolumeEffets(float32 v) noexcept { mVolumeEffets = v; }
 				void Couper(bool coupe) noexcept;
 				bool EstCoupe() const noexcept { return mCoupe; }

@@ -173,6 +173,13 @@ namespace balafon {
 			AudioEngine::Instance().Play(mBruitages[i], p);
 		}
 
+		void SonBalafon::ChangerVolumeMusique(float32 v) noexcept {
+			mVolumeMusique = v < 0.f ? 0.f : (v > 1.f ? 1.f : v);
+			if (mActif && !mCoupe && mVoixMusique.IsValid()) {
+				AudioEngine::Instance().SetVolume(mVoixMusique, mVolumeMusique);
+			}
+		}
+
 		void SonBalafon::Couper(bool coupe) noexcept {
 			mCoupe = coupe;
 			if (mActif && mVoixMusique.IsValid()) {
