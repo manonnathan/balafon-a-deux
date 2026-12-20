@@ -19,7 +19,7 @@ with workspace("Balafon", location="."):
     # Les tests console de la logique (regles/) : aucune fenêtre, aucun son, aucun réseau.
     # test_son essaie la fabrication des sons et l'horloge du son, sans carte son.
     # Un projet par test ; lancés par tests\lancer_tests.bat (même liste).
-    for test in ["test_etapes", "test_lecteur", "test_juge", "test_partie", "test_deux_copies", "test_son", "test_duel", "test_calibrage"]:
+    for test in ["test_etapes", "test_lecteur", "test_juge", "test_partie", "test_deux_copies", "test_son", "test_duel", "test_calibrage", "test_sauvegarde"]:
         with project(test):
             consoleapp()
             language("C++")

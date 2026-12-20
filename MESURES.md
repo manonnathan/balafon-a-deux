@@ -69,3 +69,27 @@ Les 22 ms de latence sont le point de départ du calibrage son/image (S3, Igor).
   principal. Elle n'a lieu qu'une fois (la piste est gardée), mais elle doit passer sur un fil de travail NKThreading (S4).
 - Calibrage automatique (l'automate frappe à l'image qui suit chaque clic) : décalage 40 ms, étendue 50 ms, 0 rejet :
   c'est la lecture de la frappe à l'image suivante, que le calibrage d'un vrai joueur absorbe aussi.
+
+## S4 — la sauvegarde et la fermeture brutale (21/12/2026)
+**Méthode.** Machine M1, Debug. `balafon.exe --auto` (un automate frappe chaque note 15 ms après son instant),
+sauvegarde dans `Build/`. Pour la fermeture brutale : le jeu est **tué** (`Stop-Process -Force`, comme une coupure
+de courant pour le programme) après 7, 8, 9, 10 ou 11 s, puis relancé avec `--reprendre`.
+
+| Mesure | Valeur |
+|---|---|
+| Taille du fichier en pleine partie | ~420 octets |
+| Écritures pendant une partie de 12,5 s | 16 (au plus 1 par seconde, si quelque chose a changé) |
+| Durée d'une écriture sûre, avec copie du `.bak` | 15,2 ms en moyenne, 34,8 ms au plus |
+| Durée d'une écriture sûre, avec **renommage** du `.bak` | 12,3 ms en moyenne, 23,4 ms au plus |
+| Fermetures brutales essayées | 8 (dont 5 après le passage au renommage) |
+| Reprises réussies, même empreinte que l'état enregistré | 8 sur 8 |
+| Score final après reprise | 2700 ou 2800, comme sans coupure (2700 ou 2800 selon l'à-coup de départ, voir plus bas) |
+| Partie perdue par la coupure | au plus 1 s de jeu, rejouée : le jeu repart 2 s avant l'instant enregistré |
+
+**Lecture.**
+- Après chaque coupure, `sauvegarde.txt` et son `.bak` sont là, valides ; le jeu reprend tout seul la partie.
+- Une écriture coûte ~12 ms **sur le fil principal**, une fois par seconde : l'image reste sous 16,7 ms (travail moyen
+  0,36 ms), mais il n'y a pas beaucoup de marge. À passer sur le fil de travail NKThreading du S4 d'Igor.
+- L'automate rate parfois une note au tout début du morceau à cause d'une image de ~237 ms (`[auto] 1 note(s) ratee(s)
+  a 220 ms (image de 237.0 ms)`), avec ou sans coupure : c'est l'à-coup du premier affichage du mot du jugement, pas la
+  sauvegarde. À chercher dans `ecran/` (S5).

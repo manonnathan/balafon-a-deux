@@ -75,3 +75,17 @@ ENTEND ; on garde la **médiane** des 8 premiers écarts plausibles (±200 ms). 
 frappe et du dessin des notes. Touche C en solo, ou `--calibrer` ; `--decalage <ms>` le redonne (sauvegarde au S4).
 **Pourquoi.** La médiane résiste à une frappe ratée. Le décalage absorbe tout ce qui retarde le joueur : la carte son
 (22 ms mesurés), les enceintes, et la lecture de la frappe à l'image suivante (jusqu'à une image, ~17 ms).
+
+## D12 — La sauvegarde : un texte versionné, un journal rejoué, une somme de contrôle (S4, 21/12/2026)
+**Choix.** Un fichier texte (`sauvegarde.txt`, voir FORMAT.md) : version en tête, réglages, meilleurs scores, et la
+partie en cours sous forme de **journal** (frappes et avancées qui ont changé l'état) avec l'**empreinte** de l'état.
+Une somme FNV-1a en dernière ligne. Écriture par `.tmp` relu, puis rotation par renommage (`.bak`).
+**Pourquoi.**
+- Le texte se lit et se corrige à l'œil, comme les morceaux.
+- Le journal profite du déterminisme déjà testé (test_deux_copies) : pas de copie de chaque note à maintenir quand la
+  logique change. L'empreinte refuse une reprise qui ne redonnerait pas exactement le même état.
+- La somme distingue un fichier coupé ou modifié d'un fichier juste. La rotation par renommage laisse toujours un
+  fichier valide, quelle que soit la seconde où le jeu est tué (6 cas testés, voir FORMAT.md).
+- Renommer plutôt que copier : une écriture disque de moins à chaque sauvegarde (voir MESURES.md, S4).
+**Écarté.** Sauvegarder l'état complet de chaque note (plus gros, à changer à chaque évolution de Partie) ; écrire
+directement sur l'ancien fichier (une coupure en plein milieu perd tout).
