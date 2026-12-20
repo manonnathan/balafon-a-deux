@@ -30,3 +30,19 @@ La première image n'est pas comptée (création de la fenêtre et des polices).
   au moment d'une note fausse le jugement visuel, pas le jugement lui-même (il lit l'horloge à la frappe).
 - La ligne du dorsal logiciel vient de l'affichage en bas de l'écran à l'image 330 (moyenne glissante, pas de min ni de compte).
 - À refaire en **Release** et sur la machine d'Igor (S6 : mesures finales).
+
+## S3 — le son et l'horloge du son (20/12/2026)
+**Méthode.** `balafon.exe --images 600` (Debug, DirectX 11), journal du moteur ; `tests/test_son.exe` pour la simulation.
+
+| Mesure | Valeur |
+|---|---|
+| Sortie audio | WASAPI, 48 000 Hz, 2 canaux, Float32 |
+| Paquet réel de la carte son | 1 056 images par appel (≈ 22 ms) |
+| Latence annoncée par NKAudio | 22 ms |
+| Temps d'image avec le son | 16,77 ms en moyenne (min 14,15, max 30,26), 0 au-delà de 33,3 ms |
+| Travail (mise à jour + dessin) | 0,72 ms en moyenne, 2,30 ms au plus |
+| Horloge du son, 1 h simulée (paquets de 256) | jamais en arrière ; écart max 4,67 ms avec le temps réel (≤ 1 paquet) |
+
+**Lecture.** La carte son ne donne sa position que toutes les ~22 ms : sans lissage, les notes avanceraient
+par sauts de 22 ms. L'horloge extrapole entre deux paquets, avec au plus 25 ms d'avance (au-delà, elle attend le son).
+Les 22 ms de latence sont le point de départ du calibrage son/image (S3, Igor).

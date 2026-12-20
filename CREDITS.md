@@ -1,4 +1,27 @@
+# Crédits
+
+Tout ce que l'équipe n'a pas fait elle-même, y compris ce qu'un outil a produit.
+
+## Moteur et outils
+| Quoi | Origine |
+|---|---|
+| NKCode 1.7.1 (Jenga, compilateur clang-mingw) | Rihen |
+| Kit NKCanvasReseau 1.1.0 (construit le 2026-12-11 22:56) : NKCanvas, NKGui, NKFont, NKAudio, NKTime… | Rihen (TEUGUIA TADJUIDJE Rodolf Séderis) |
+| Police DroidSans (embarquée dans NKFont) | Fournie par le kit |
+
+## Sons
+Tous les sons du jeu (8 lames, musique, 5 bruitages) sont **calculés par le code** de `son/Synthese.cpp` :
+aucun fichier son extérieur.
+
+## Assistant de code : Claude (Anthropic), via Claude Code
+| Date | Fichiers | Ce que Claude a fait | Relu par |
+|---|---|---|---|
+| 13/12/2026 | `docs/FICHE.md`, `regles/Lame.*`, `regles/Note.*`, `regles/Morceau.*`, `tests/test_etapes.cpp`, `tests/lancer_tests.bat` | Premier jet du S1 de Nathan, à partir de la répartition des jalons | Nathan |
+| 13/12/2026 | `EQUIPE.md`, `DECISIONS.md`, `balafon.jenga`, `.gitignore` | Premier jet du S1 d'Igor, à la demande de Nathan pendant l'absence d'Igor | Igor (à faire) |
 | 13/12/2026 | `regles/LecteurMorceau.*`, `regles/Juge.*`, `tests/Verif.h`, `tests/test_lecteur.cpp`, `tests/test_juge.cpp`, `tests/donnees/`, `FORMAT.md` | Premier jet du S2 de Nathan : lecteur de morceaux, jugement parfaite/juste/ratée et leurs tests | Nathan |
 | 13/12/2026 | `ecran/main.cpp`, `ecran/Balafon2D.*`, `ressources/morceaux/premier.txt`, projet `balafon` de `balafon.jenga` | Premier jet du S2 d'Igor : fenêtre, balafon dessiné, notes, touches, animations, score en NKFont | Igor (à faire) |
 | 13/12/2026 | `README.md` | Rédaction du premier jet | Nathan et Igor |
 | 13/12/2026 | `MESURES.md` | Lancement des mesures et rédaction du tableau (chiffres relevés sur la machine de Nathan) | Nathan |
+| 20/12/2026 | `regles/Partie.*`, `tests/test_partie.cpp`, `tests/test_deux_copies.cpp` | Premier jet du S3 de Nathan : logique complète (score, victoire, défaite), deux copies identiques et leurs tests | Nathan |
+| 20/12/2026 | `son/` (`Synthese.*`, `HorlogeSon.*`, `SonBalafon.*`), `tests/test_son.cpp` | Premier jet du S3 de Nathan : synthèse des sons des lames, de la musique et des 5 bruitages ; horloge du jeu calée sur le son | Nathan |
+| 20/12/2026 | `ecran/main.cpp` (branchement), `balafon.jenga`, `tests/lancer_tests.bat` | Branchement de la Partie et du son dans la fenêtre ; ajout des nouveaux tests | Nathan, Igor (à faire) |

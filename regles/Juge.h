@@ -57,6 +57,13 @@ namespace balafon {
 			/// Tout reprendre au début.
 			void Recommencer() noexcept;
 
+			/// Reprend le score et les séries d'un autre juge (copie d'une Partie).
+			void Reprendre(const Juge &autre) noexcept {
+				mScore = autre.mScore;
+				mSerie = autre.mSerie;
+				mMeilleureSerie = autre.mMeilleureSerie;
+			}
+
 		private:
 			void Compter(EtatNote jugement) noexcept;
 

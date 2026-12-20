@@ -43,3 +43,20 @@ pas (ni point, ni série cassée). Points : 100 et 50.
 ## D6 — Les touches des lames (S2, 13/12/2026)
 **Choix.** Q S D F J K L M sur un clavier AZERTY (les positions A S D F J K L ; en QWERTY) : quatre doigts par main,
 posés sur la rangée du milieu, comme les deux mains sur le balafon.
+
+## D7 — Victoire et défaite (S3, 20/12/2026)
+**Choix.** Défaite dès **8 notes ratées d'affilée** ; sinon, à la fin du morceau, victoire si au moins **60 %**
+des notes sont réussies (parfaites + justes), défaite en dessous. Une partie finie n'accepte plus rien.
+**Pourquoi.** 8 d'affilée laisse rater un passage difficile sans perdre ; 60 % demande de jouer plus de la
+moitié du morceau. Valeurs à revoir avec les 3 testeurs (S5).
+
+## D8 — Deux copies identiques de la logique (S3, 20/12/2026)
+**Choix.** La `Partie` n'avance que par deux événements horodatés (frapper, avancer) et ne lit aucune horloge.
+Une empreinte FNV-1a de tout l'état permet aux deux machines de vérifier qu'elles sont d'accord.
+**Pourquoi.** Au jeu à deux, chaque machine a sa copie ; il suffit d'échanger les événements, pas l'état.
+
+## D9 — Des sons calculés, et l'horloge du son (S3, 20/12/2026)
+**Choix.** Les 8 lames, la musique (120 bpm) et les 5 bruitages sont synthétisés par `son/Synthese.cpp`.
+Le temps du jeu est la position de lecture de la musique, lissée entre deux paquets audio (`son/HorlogeSon.h`).
+**Pourquoi.** Aucun fichier son à trouver ni à créditer, le même son sur les deux machines ; et la règle du sujet :
+le temps du jeu suit l'horloge du son. Sans carte son, un chronomètre prend le relais.

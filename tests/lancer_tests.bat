@@ -15,7 +15,7 @@ if errorlevel 1 (
 )
 
 set ECHECS=0
-for %%T in (test_etapes test_lecteur test_juge) do (
+for %%T in (test_etapes test_lecteur test_juge test_partie test_deux_copies test_son) do (
     echo.
     echo [tests] %%T
     "Build\Bin\Debug-Windows\%%T\%%T.exe"
