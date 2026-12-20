@@ -9,9 +9,9 @@
 //   - écrit le score et la série en police NKFont (DroidSans embarquée) ;
 //   - mesure le temps d'image (voir MESURES.md).
 //
-// Le temps du morceau vient d'une HORLOGE (NkChrono), lue à chaque image et à
-// chaque frappe : jamais un pas fixe. Au S3, cette horloge sera celle du son
-// (NKAudio) ; seule la fonction TempsMorceauMs() changera.
+// Le temps du morceau vient de l'HORLOGE DU SON (S3 : son/SonBalafon.h), lue à chaque image et à
+// chaque frappe : jamais un pas fixe. Sans carte son, un chronomètre prend le relais
+// (voir TempsMorceauMs()).
 //
 // Arguments : --morceau <chemin>   (défaut : ressources/morceaux/premier.txt)
 //             --images N           s'arrête seul après N images et écrit la mesure.
@@ -27,6 +27,8 @@
 
 #include "ecran/Balafon2D.h"
 #include "regles/Juge.h"
+#include "regles/Partie.h"
+#include "son/SonBalafon.h"
 #include "regles/LecteurMorceau.h"
 
 using namespace nkentseu;
@@ -82,7 +84,7 @@ namespace {
 
 	class JeuBalafon : public renderer::NkCanvasGuiApp {
 		public:
-			JeuBalafon() : mJuge(mMorceau) {
+			JeuBalafon() {
 				Config().title = "Le balafon, a deux";
 				Config().width = 1024;
 				Config().height = 640;
@@ -96,15 +98,23 @@ namespace {
 					NkPrintfSortie("[balafon] morceau %s illisible : %s (ligne %d)\n", gCheminMorceau.CStr(),
 								   NomErreur(r.erreur), r.ligne);
 				}
-				(void)mHorloge.Reset();
+				// S3 (Nathan) : la logique complète (Partie) et le son ; la musique donne l'heure.
+				mPartie.Charger(mMorceau);
+				mSon.Demarrer();
+				mSon.LancerMusique(DureeMusiqueMs());
 				(void)mDerniereImage.Reset();
 				return true;
 			}
 
-			/// L'instant du morceau, en ms (négatif pendant l'avance). LE point qui
-			/// passera sur l'horloge du son au S3.
-			int64 TempsMorceauMs() const noexcept {
-				return static_cast<int64>(mHorloge.Elapsed().milliseconds) - AVANCE_MS;
+			/// L'instant du morceau, en ms (négatif pendant l'avance), lu sur l'horloge
+			/// du son (son/HorlogeSon.h) ; sans carte son, sur un chronomètre.
+			int64 TempsMorceauMs() noexcept {
+				return static_cast<int64>(mSon.TempsMs()) - AVANCE_MS;
+			}
+
+			/// La musique couvre l'avance, tout le morceau et 3 s de plus.
+			int64 DureeMusiqueMs() const noexcept {
+				return AVANCE_MS + mMorceau.DureeMs() + 3000;
 			}
 
 			bool OnKeyPress(const NkKeyPressEvent &e) override {
@@ -114,8 +124,9 @@ namespace {
 					return true;
 				}
 				if (k == NkKey::NK_SPACE) {
-					mJuge.Recommencer();
-					(void)mHorloge.Reset();
+					mPartie.Recommencer();
+					mSon.LancerMusique(DureeMusiqueMs());
+					mFinAnnoncee = false;
 					mMotAge = 99.f;
 					return true;
 				}
@@ -124,10 +135,12 @@ namespace {
 					return false;
 				}
 				// L'instant est lu au moment de la frappe, pas à l'image suivante.
-				const ResultatFrappe r = mJuge.Frapper(lame, TempsMorceauMs());
+				const ResultatFrappe r = mPartie.Frapper(lame, TempsMorceauMs());
+				mSon.JouerLame(lame);
 				mAnim.Frapper(lame, r.jugement);
 				if (r.AToucheUneNote()) {
 					MontrerMot(r.jugement, r.ecartMs);
+					mSon.JouerBruitage(r.jugement == EtatNote::Parfaite ? son::Bruitage::Parfaite : son::Bruitage::Juste);
 				}
 				return true;
 			}
@@ -140,9 +153,15 @@ namespace {
 				}
 				++mImages;
 
-				const int32 ratees = mJuge.Avancer(TempsMorceauMs());
+				const int32 ratees = mPartie.Avancer(TempsMorceauMs());
 				if (ratees > 0) {
 					MontrerMot(EtatNote::Ratee, 0);
+					mSon.JouerBruitage(son::Bruitage::Ratee);
+				}
+				if (mPartie.EstFinie() && !mFinAnnoncee) {
+					mFinAnnoncee = true;
+					mSon.JouerBruitage(mPartie.Etat() == EtatPartie::Victoire ? son::Bruitage::Victoire
+																			   : son::Bruitage::Defaite);
 				}
 				mAnim.Avancer(deltaTime);
 				mMotAge += deltaTime;
@@ -158,7 +177,9 @@ namespace {
 				const int64 t = TempsMorceauMs();
 
 				ecran::DessinerFond(dl, d);
-				ecran::DessinerNotes(dl, d, mMorceau, t);
+				if (!mPartie.EstFinie()) { // partie finie : les notes restantes ne tombent plus
+					ecran::DessinerNotes(dl, d, mPartie.LeMorceau(), t);
+				}
 				ecran::DessinerBalafon(dl, FontSmall(), d, mAnim);
 				DessinerTexte(dl, d, t);
 
@@ -171,6 +192,7 @@ namespace {
 				if (gImagesMax == 0) {
 					EcrireMesure();
 				}
+				mSon.Arreter();
 			}
 
 		private:
@@ -185,13 +207,16 @@ namespace {
 
 				// Le score, en grand (NKFont, DroidSans embarquée).
 				renderer::NkTexteADroite(dl, FontTitle(), d.largeur - 24.f, 16.f,
-										 NkPrintf("%d", mJuge.Score()).CStr(), creme);
+										 NkPrintf("%d", mPartie.Score()).CStr(), creme);
 				renderer::NkTexteADroite(dl, FontSmall(), d.largeur - 24.f, 16.f + renderer::NkTexteHauteurLigne(FontTitle(), 40.f),
-										 NkPrintf("serie %d  (meilleure %d)", mJuge.Serie(), mJuge.MeilleureSerie()).CStr(),
+										 NkPrintf("serie %d  (meilleure %d)", mPartie.Serie(), mPartie.MeilleureSerie()).CStr(),
 										 creme);
 
 				renderer::NkTexte(dl, FontBody(), 24.f, 16.f, mMorceau.Titre().CStr(), creme);
-				const char *etat = t < 0 ? "Pret ?" : (mJuge.Fini() ? "Fini ! Espace pour rejouer" : "");
+				const char *etat = t < 0 ? "Pret ?"
+						: mPartie.Etat() == EtatPartie::Victoire ? "Victoire ! Espace pour rejouer"
+						: mPartie.Etat() == EtatPartie::Defaite  ? "Defaite... Espace pour rejouer"
+																 : "";
 				renderer::NkTexte(dl, FontSmall(), 24.f, 16.f + renderer::NkTexteHauteurLigne(FontBody(), 24.f), etat, creme);
 
 				// Le mot du jugement : il grossit vite puis s'efface en 0,6 s (l'animation du texte).
@@ -237,9 +262,10 @@ namespace {
 			}
 
 			Morceau mMorceau;
-			Juge mJuge;
+			Partie mPartie;          ///< S3 : la logique complète (copie du morceau)
+			son::SonBalafon mSon;    ///< S3 : sons des lames, musique, bruitages ; horloge du jeu
+			bool mFinAnnoncee = false;
 			ecran::AnimLames mAnim;
-			NkChrono mHorloge;
 			NkChrono mDerniereImage;
 			NkChrono mDebutTravail;
 			MesureImages mMesure;
