@@ -51,6 +51,9 @@ namespace balafon {
 		/// L'accompagnement, d'au moins `dureeMs` (arrondi à la mesure suivante).
 		void SynthetiserMusique(int64 dureeMs, NkVector<float32> &sortie);
 
+		/// Le métronome du calibrage : un clic tous les `periodeMs` (le premier à 0), plus fort tous les 4.
+		void SynthetiserMetronome(int64 dureeMs, int64 periodeMs, NkVector<float32> &sortie);
+
 		/// Plus grande valeur absolue du tampon (doit rester <= 1 : pas de saturation).
 		float32 Crete(const NkVector<float32> &tampon) noexcept;
 

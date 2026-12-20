@@ -19,7 +19,7 @@ with workspace("Balafon", location="."):
     # Les tests console de la logique (regles/) : aucune fenêtre, aucun son, aucun réseau.
     # test_son essaie la fabrication des sons et l'horloge du son, sans carte son.
     # Un projet par test ; lancés par tests\lancer_tests.bat (même liste).
-    for test in ["test_etapes", "test_lecteur", "test_juge", "test_partie", "test_deux_copies", "test_son"]:
+    for test in ["test_etapes", "test_lecteur", "test_juge", "test_partie", "test_deux_copies", "test_son", "test_duel", "test_calibrage"]:
         with project(test):
             consoleapp()
             language("C++")
@@ -30,6 +30,8 @@ with workspace("Balafon", location="."):
                 "%{wks.location}/regles/**.cpp",
                 "%{wks.location}/son/HorlogeSon.cpp",
                 "%{wks.location}/son/Synthese.cpp",
+                "%{wks.location}/reseau/Messages.cpp",
+                "%{wks.location}/reseau/Duel.cpp",
                 "%{wks.location}/tests/" + test + ".cpp",
             ])
             usenkcanvasreseau()
@@ -45,5 +47,6 @@ with workspace("Balafon", location="."):
             "%{wks.location}/regles/**.cpp",
             "%{wks.location}/ecran/**.cpp",
             "%{wks.location}/son/**.cpp",
+            "%{wks.location}/reseau/**.cpp",
         ])
         usenkcanvasreseau()

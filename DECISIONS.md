@@ -60,3 +60,18 @@ Une empreinte FNV-1a de tout l'état permet aux deux machines de vérifier qu'el
 Le temps du jeu est la position de lecture de la musique, lissée entre deux paquets audio (`son/HorlogeSon.h`).
 **Pourquoi.** Aucun fichier son à trouver ni à créditer, le même son sur les deux machines ; et la règle du sujet :
 le temps du jeu suit l'horloge du son. Sans carte son, un chronomètre prend le relais.
+
+## D10 — La partie à deux (S3, 21/12/2026)
+**Choix.** 4 manches ; à chaque manche, l'un pose une phrase de **6 frappes** jouée librement, l'autre la rejoue.
+L'hôte pose aux manches 1 et 3, l'invité aux manches 2 et 4. Le gagnant a le plus de points en répondant.
+Deux messages seulement : PHRASE (lames + temps relatifs) et SCORE ; UDP fiable et ordonné (NkConnectionManager).
+**Pourquoi.** Les temps sont relatifs à la première frappe : la phrase est rejouée sur l'horloge de celui qui répond,
+le retard du réseau ne change ni la phrase ni le jugement (il ne fait qu'attendre un peu plus).
+Un message arrivé trop tôt est gardé jusqu'à son tour ; un message en double est ignoré.
+
+## D11 — Le calibrage son/image (S3, 21/12/2026)
+**Choix.** Un clic tous les 500 ms, joué comme une piste sur l'horloge du son ; le joueur frappe Espace sur ce qu'il
+ENTEND ; on garde la **médiane** des 8 premiers écarts plausibles (±200 ms). Ce décalage est retiré de chaque
+frappe et du dessin des notes. Touche C en solo, ou `--calibrer` ; `--decalage <ms>` le redonne (sauvegarde au S4).
+**Pourquoi.** La médiane résiste à une frappe ratée. Le décalage absorbe tout ce qui retarde le joueur : la carte son
+(22 ms mesurés), les enceintes, et la lecture de la frappe à l'image suivante (jusqu'à une image, ~17 ms).

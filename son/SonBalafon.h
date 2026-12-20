@@ -39,6 +39,9 @@ namespace balafon {
 				void LancerMusique(int64 dureeMs);
 				void ArreterMusique();
 
+				/// Lance le métronome du calibrage À LA PLACE de la musique : même horloge, clic au temps 0.
+				void LancerMetronome(int64 dureeMs, int64 periodeMs);
+
 				/// Le temps du jeu en ms depuis le début de la musique (horloge du son, lissée).
 				float64 TempsMs() noexcept;
 
@@ -56,6 +59,9 @@ namespace balafon {
 
 			private:
 				bool Fabriquer(const NkVector<float32> &tampon, audio::AudioSample &sortie);
+				enum class Piste : uint8 { Aucune, Musique, Metronome };
+				/// Relance la piste déjà fabriquée si elle convient, sinon la fabrique (une seule fois).
+				void LancerPiste(Piste piste, int64 dureeMs, int64 periodeMs, float32 volume);
 				void Liberer(audio::AudioSample &s);
 
 				bool mActif = false;
@@ -66,6 +72,8 @@ namespace balafon {
 				audio::AudioSample mLames[NB_LAMES];
 				audio::AudioSample mBruitages[static_cast<int32>(Bruitage::Nombre)];
 				audio::AudioSample mMusique;
+				Piste mPiste = Piste::Aucune;   ///< ce que contient mMusique
+				int64 mDureePisteMs = 0;
 				audio::AudioHandle mVoixMusique = audio::AUDIO_HANDLE_INVALID;
 
 				HorlogeSon mHorloge;

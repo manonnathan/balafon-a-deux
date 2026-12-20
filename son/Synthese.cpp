@@ -196,6 +196,20 @@ namespace balafon {
 			Normaliser(sortie, 0.6f);
 		}
 
+		void SynthetiserMetronome(int64 dureeMs, int64 periodeMs, NkVector<float32> &sortie) {
+			Preparer(sortie, static_cast<float32>(dureeMs) / 1000.f + 0.2f);
+			if (periodeMs <= 0) {
+				return;
+			}
+			// Un clic très court (attaque 0,5 ms) : son début est l'instant exact du battement.
+			for (int64 t = 0, k = 0; t <= dureeMs; t += periodeMs, ++k) {
+				const usize debut = static_cast<usize>(t * FREQUENCE_ECHANTILLONNAGE / 1000);
+				const bool fort = (k % 4) == 0;
+				AjouterTon(sortie, debut, fort ? 1760.f : 1320.f, fort ? 0.9f : 0.6f, 0.0005f, 0.015f, 0.06f);
+			}
+			Normaliser(sortie, 0.7f);
+		}
+
 		float32 Crete(const NkVector<float32> &tampon) noexcept {
 			float32 c = 0.f;
 			for (usize i = 0; i < tampon.Size(); ++i) {

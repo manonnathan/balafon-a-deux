@@ -12,7 +12,8 @@ RIHEN Academy · ANI-2053 · classe AN2 · projet de décembre, piste jeu · suj
 |---|---|
 | S1 | Fiche du jeu, objets de la logique (lame, note, morceau), test console de 10 étapes, espace Jenga |
 | S2 | Lecteur de morceaux, jugement parfaite/juste/ratée et ses tests, fenêtre avec le balafon et les notes, touches, animations, score en NKFont, première mesure du temps d'image |
-| S3 → S6 | Voir [EQUIPE.md](EQUIPE.md) |
+| S3 | Logique complète (victoire, défaite), deux copies identiques, son des lames, musique, 5 bruitages, temps du jeu sur l'horloge du son ; écran de calibrage, réseau local, partie à deux en question-réponse |
+| S4 → S6 | Voir [EQUIPE.md](EQUIPE.md) |
 
 ## Ce qu'il faut
 - **NKCode 1.7.1** (Jenga et le compilateur clang-mingw).
@@ -44,6 +45,11 @@ Les programmes sont dans `Build\Bin\Debug-Windows\<projet>\`.
 
 | Option | Effet |
 |---|---|
+| `--calibrer` | Commence par le calibrage son/image (aussi touche **C** en solo) |
+| `--decalage <ms>` | Redonne un décalage déjà mesuré |
+| `--accueillir [port]` | À deux : j'accueille la partie (port 7777 par défaut) |
+| `--rejoindre <ip> [port]` | À deux : je rejoins la partie de l'autre (son adresse : `ipconfig` chez lui) |
+| `--auto` | Un automate joue (essais et mesures) |
 | `--morceau <chemin>` | Joue un autre morceau (par défaut `ressources/morceaux/premier.txt`) |
 | `--images N` | S'arrête seul après N images et écrit la mesure du temps d'image dans le journal |
 

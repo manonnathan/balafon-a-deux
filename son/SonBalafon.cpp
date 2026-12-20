@@ -78,29 +78,52 @@ namespace balafon {
 				Liberer(mBruitages[i]);
 			}
 			Liberer(mMusique);
+			mPiste = Piste::Aucune;
 			AudioEngine::Instance().Shutdown();
 			mActif = false;
 		}
 
-		void SonBalafon::LancerMusique(int64 dureeMs) {
+		void SonBalafon::LancerPiste(Piste piste, int64 dureeMs, int64 periodeMs, float32 volume) {
 			mHorloge.Remettre();
 			(void)mChrono.Reset();
 			mMusiqueLancee = true;
 			if (!mActif) {
 				return;
 			}
-			ArreterMusique();
-			mMusiqueLancee = true;
-			Liberer(mMusique);
-			NkVector<float32> tampon;
-			SynthetiserMusique(dureeMs, tampon);
-			if (!Fabriquer(tampon, mMusique)) {
-				return;
+			if (mVoixMusique.IsValid()) {
+				AudioEngine::Instance().Stop(mVoixMusique);
+			}
+			mVoixMusique = AUDIO_HANDLE_INVALID;
+			// Fabriquer une piste prend du temps (un demi-million d'échantillons pour 30 s) : on la garde,
+			// et on ne la refait que si on en veut une autre, ou une plus longue. Au moins 40 s d'un coup.
+			if (piste != mPiste || dureeMs > mDureePisteMs || !mMusique.IsValid()) {
+				const int64 duree = dureeMs > 40000 ? dureeMs : 40000;
+				NkVector<float32> tampon;
+				if (piste == Piste::Musique) {
+					SynthetiserMusique(duree, tampon);
+				} else {
+					SynthetiserMetronome(duree, periodeMs, tampon);
+				}
+				Liberer(mMusique);
+				mPiste = Piste::Aucune;
+				if (!Fabriquer(tampon, mMusique)) {
+					return;
+				}
+				mPiste = piste;
+				mDureePisteMs = duree;
 			}
 			VoiceParams p;
-			p.volume = mCoupe ? 0.f : mVolumeMusique;
+			p.volume = mCoupe ? 0.f : volume;
 			p.bus = "Music";
 			mVoixMusique = AudioEngine::Instance().Play(mMusique, p);
+		}
+
+		void SonBalafon::LancerMusique(int64 dureeMs) {
+			LancerPiste(Piste::Musique, dureeMs, 0, mVolumeMusique);
+		}
+
+		void SonBalafon::LancerMetronome(int64 dureeMs, int64 periodeMs) {
+			LancerPiste(Piste::Metronome, dureeMs, periodeMs, 1.f);
 		}
 
 		void SonBalafon::ArreterMusique() {

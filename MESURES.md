@@ -46,3 +46,26 @@ La première image n'est pas comptée (création de la fenêtre et des polices).
 **Lecture.** La carte son ne donne sa position que toutes les ~22 ms : sans lissage, les notes avanceraient
 par sauts de 22 ms. L'horloge extrapole entre deux paquets, avec au plus 25 ms d'avance (au-delà, elle attend le son).
 Les 22 ms de latence sont le point de départ du calibrage son/image (S3, Igor).
+
+## S3 — le jeu à deux en réseau local (21/12/2026)
+**Méthode.** Deux `balafon.exe --auto` sur la machine M1, reliés par 127.0.0.1:7777 (`--accueillir 7777` et
+`--rejoindre 127.0.0.1 7777`) ; un automate joue (hôte : +15 ms sur chaque note, invité : +70 ms). Journal du moteur.
+
+| Mesure | Hôte | Invité |
+|---|---|---|
+| Messages envoyés / reçus | 4 / 4 | 4 / 4 |
+| Octets envoyés (charge utile) | 66 | 66 |
+| Paquets rejetés | 0 | 0 |
+| Aller-retour mesuré par NKNetwork | 18,24 ms | 21,44 ms |
+| Score final (moi / l'autre) | 1200 / 600 | 600 / 1200 |
+| Temps d'image moyen | 16,86 ms | 17,08 ms |
+| Image la plus longue | 289 ms | 333 ms |
+
+**Lecture.**
+- Une partie entière ne fait passer que **132 octets** de jeu (plus l'en-tête et les battements de cœur de NKNetwork).
+- L'aller-retour de ~20 ms en local vient surtout de la cadence de NKNetwork, pas du réseau : à remesurer entre
+  deux machines (S6).
+- La longue image (~300 ms) est la **fabrication de la musique** (40 s d'échantillons) au premier lancement, sur le fil
+  principal. Elle n'a lieu qu'une fois (la piste est gardée), mais elle doit passer sur un fil de travail NKThreading (S4).
+- Calibrage automatique (l'automate frappe à l'image qui suit chaque clic) : décalage 40 ms, étendue 50 ms, 0 rejet :
+  c'est la lecture de la frappe à l'image suivante, que le calibrage d'un vrai joueur absorbe aussi.
