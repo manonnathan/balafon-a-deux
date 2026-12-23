@@ -21,6 +21,9 @@ namespace balafon {
 			/// temps négatif : rend faux.
 			bool Ajouter(int64 tempsMs, int32 lame);
 
+			/// Retire la note d'indice i (S4, éditeur) ; les autres gardent leur ordre. Faux si i est hors du morceau.
+			bool Retirer(usize i);
+
 			usize NombreDeNotes() const noexcept { return mNotes.Size(); }
 			const Note &NoteA(usize i) const { return mNotes[i]; }
 			Note &NoteA(usize i) { return mNotes[i]; }

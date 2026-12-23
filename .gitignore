@@ -6,5 +6,8 @@ Kits/
 logs/
 pyrightconfig.json
 sauvegarde.txt
+# Copies de travail de l'éditeur de morceaux
+ressources/morceaux/*.tmp
+ressources/morceaux/*.bak
 sauvegarde.txt.tmp
 sauvegarde.txt.bak

@@ -13,7 +13,7 @@ RIHEN Academy · ANI-2053 · classe AN2 · projet de décembre, piste jeu · suj
 | S1 | Fiche du jeu, objets de la logique (lame, note, morceau), test console de 10 étapes, espace Jenga |
 | S2 | Lecteur de morceaux, jugement parfaite/juste/ratée et ses tests, fenêtre avec le balafon et les notes, touches, animations, score en NKFont, première mesure du temps d'image |
 | S3 | Logique complète (victoire, défaite), deux copies identiques, son des lames, musique, 5 bruitages, temps du jeu sur l'horloge du son ; écran de calibrage, réseau local, partie à deux en question-réponse |
-| S4 | Sauvegarde versionnée, reprise d'une partie après une fermeture brutale, volume et coupure du son enregistrés |
+| S4 | Sauvegarde versionnée, reprise d'une partie après une fermeture brutale, volume et coupure du son enregistrés ; fil de travail (sons et sauvegarde), éditeur de morceaux |
 | S5 → S6 | Voir [EQUIPE.md](EQUIPE.md) |
 
 ## Ce qu'il faut
@@ -44,12 +44,14 @@ Les programmes sont dans `Build\Bin\Debug-Windows\<projet>\`.
 | Espace | Recommencer le morceau |
 | Échap | Quitter |
 | R | Reprendre la partie interrompue (après une fermeture du jeu) |
+| E | Ouvrir l'éditeur de morceaux (en solo) |
 | X | Couper ou remettre le son (gardé dans la sauvegarde) |
 | Flèches haut/bas | Volume de la musique, par 10 % |
 
 | Option | Effet |
 |---|---|
 | `--calibrer` | Commence par le calibrage son/image (aussi touche **C** en solo) |
+| `--editer` | Commence par l'éditeur de morceaux |
 | `--decalage <ms>` | Redonne un décalage déjà mesuré |
 | `--accueillir [port]` | À deux : j'accueille la partie (port 7777 par défaut) |
 | `--rejoindre <ip> [port]` | À deux : je rejoins la partie de l'autre (son adresse : `ipconfig` chez lui) |
@@ -68,10 +70,16 @@ Les tests console de la logique (`regles/`), sans fenêtre :
 tests\lancer_tests.bat <NKCode>\tools\jenga.cmd
 ```
 
-Le script construit le projet, lance `test_etapes`, `test_lecteur` et `test_juge`, puis rend **0 si tout passe**.
+Le script construit le projet, lance les 11 tests, puis rend **0 si tout passe**.
 
 ## Écrire un morceau
-Un fichier texte, une note par ligne : `temps_en_ms lame`. Le format complet est dans [FORMAT.md](FORMAT.md).
+**Avec l'éditeur** : touche **E** (ou `--editer`).
+- Un clic sur la grille pose ou retire une note ; la molette ou « Position » déplace la vue.
+- « Ecouter » joue depuis la mesure affichée, « Jouer » lance une partie sur le morceau enregistré.
+- Pour un nouveau morceau, change le nom dans « Fichier » avant « Enregistrer ».
+- Ctrl+S enregistre, Ctrl+Z annule, Ctrl+Y rétablit, Échap revient au jeu.
+
+**À la main** : Un fichier texte, une note par ligne : `temps_en_ms lame`. Le format complet est dans [FORMAT.md](FORMAT.md).
 
 ```text
 titre Mon morceau

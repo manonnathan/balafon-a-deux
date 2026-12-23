@@ -23,6 +23,14 @@ namespace balafon {
 		return true;
 	}
 
+	bool Morceau::Retirer(usize i) {
+		if (i >= mNotes.Size()) {
+			return false;
+		}
+		mNotes.Erase(mNotes.Begin() + i);
+		return true;
+	}
+
 	int64 Morceau::DureeMs() const noexcept {
 		return mNotes.Size() == 0 ? 0 : mNotes[mNotes.Size() - 1].tempsMs;
 	}

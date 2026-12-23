@@ -89,3 +89,22 @@ Une somme FNV-1a en dernière ligne. Écriture par `.tmp` relu, puis rotation pa
 - Renommer plutôt que copier : une écriture disque de moins à chaque sauvegarde (voir MESURES.md, S4).
 **Écarté.** Sauvegarder l'état complet de chaque note (plus gros, à changer à chaque évolution de Partie) ; écrire
 directement sur l'ancien fichier (une coupure en plein milieu perd tout).
+
+## D13 — Un seul fil de travail, avec une file dans l'ordre (S4, 23/12/2026)
+**Choix.** `ecran/FilTravail.h` : un `NkThread`, une file protégée par `NkMutex`, un réveil par `NkConditionVariable`.
+Il fabrique les sons et la musique (écran « Préparation des sons... ») et écrit la sauvegarde. Chaque tâche emporte une
+**copie** de ses données ; pendant la fabrication des sons, le fil principal ne touche pas à `SonBalafon`.
+**Pourquoi.**
+- Fabriquer la musique arrêtait l'image environ 300 ms, écrire la sauvegarde ~12 ms par seconde (voir MESURES.md).
+- Un seul fil garde l'ordre : deux sauvegardes ne s'écrivent jamais en même temps, la dernière déposée gagne.
+- À la fermeture, le fil finit sa file avant de s'arrêter : la dernière sauvegarde n'est pas perdue.
+**Le réseau.** NKNetwork a déjà son propre fil (`NkConnectionManager`) : on ne le double pas, le jeu relève les messages
+reçus à chaque image. **Les images.** Le jeu n'en charge aucune (tout est dessiné) ; s'il en vient, elles passeront par là.
+**Écarté.** `NkThreadPool` (plusieurs fils : l'ordre des sauvegardes ne serait plus garanti).
+
+## D14 — L'éditeur de morceaux : une grille, et la logique hors de l'écran (S4, 23/12/2026)
+**Choix.** Un clic sur la grille pose ou retire une note, calée sur 125, 250 ou 500 ms. La logique (grille, annuler,
+rétablir) est dans `regles/EditeurMorceau.h`, testée sans fenêtre ; `ecran/EcranEditeur.h` ne fait que dessiner avec NKGui.
+On ne joue que sur un morceau **enregistré**, pour que les records aillent avec le fichier.
+**Pourquoi.** Les pas tombent sur l'accompagnement à 120 bpm (500 ms = un temps). L'ancien fichier est gardé en `.bak`.
+**À savoir.** L'enveloppe `NkCanvasGuiApp` du kit ne transmet pas la souris ni le clavier à NKGui : `EcranEditeur::Transmettre` le fait.

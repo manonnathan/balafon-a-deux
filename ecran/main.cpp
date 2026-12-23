@@ -7,6 +7,8 @@
 // S4 (Nathan) : la sauvegarde (regles/Sauvegarde.h) — réglages, meilleurs scores et partie
 //      en cours, écrite toutes les secondes pendant la partie : après une fermeture brutale,
 //      R reprend la partie là où elle était ; X coupe le son, flèches haut/bas : volume.
+// S4 (Igor) : le fil de travail (ecran/FilTravail.h) fabrique les sons et écrit la sauvegarde
+//      sans arrêter l'image ; l'éditeur de morceaux NKGui (ecran/EcranEditeur.h).
 // S3 : trois modes
 //   - SOLO      : le morceau, jugé par la Partie (regles/Partie.h) ;
 //   - CALIBRAGE : un clic tous les 500 ms sur l'horloge du son ; le joueur frappe
@@ -24,22 +26,26 @@
 //             --decalage <ms>       décalage son/image déjà connu
 //             --accueillir [port]   à deux : j'accueille (port 7777 par défaut)
 //             --rejoindre <ip> [port]  à deux : je rejoins
+//             --editer              commence par l'éditeur de morceaux
 //             --auto                un automate joue (essais et mesures)
 //             --images N            s'arrête seul après N images et écrit la mesure
 //             --sauvegarde <chemin> (défaut : sauvegarde.txt)
 //             --reprendre           reprend tout de suite la partie interrompue
 // Touches   : lames Q S D F J K L M ; Espace recommence (solo) ou frappe (calibrage) ;
-//             C calibrage (solo) ; R reprendre ; X couper le son ; haut/bas volume ; Échap quitte.
+//             C calibrage (solo) ; E éditeur (solo ; Ctrl+S, Ctrl+Z, Ctrl+Y) ; R reprendre ; X couper le son ; haut/bas volume ; Échap quitte.
 // AUTEUR : TENDA FOPA IGOR LOIC (B) — préparé avec l'aide de Claude (voir CREDITS.md)
 // =============================================================================
 #include "NKCanvas/App/NkCanvasGuiApp.h"
 #include "NKContainers/String/NkFormat.h"
 #include "NKCore/Text/NkSortie.h"
 #include "NKEvent/NkKeyboardEvent.h"
+#include "NKThreading/NkMutex.h"
 #include "NKTime/NkChrono.h"
 #include "NKWindow/NKMain.h"
 
 #include "ecran/Balafon2D.h"
+#include "ecran/EcranEditeur.h"
+#include "ecran/FilTravail.h"
 #include "regles/Calibrage.h"
 #include "regles/LecteurMorceau.h"
 #include "regles/Partie.h"
@@ -54,7 +60,9 @@ using namespace balafon;
 namespace {
 
 	enum class Mode : uint8 { Solo, Duo };
-	enum class Ecran : uint8 { Jeu, Calibrage };
+	enum class Ecran : uint8 { Jeu, Calibrage, Chargement, Editeur };
+	/// Ce qu'on fait quand les sons sont prêts.
+	enum class Suite : uint8 { Solo, Reprendre, Proposer, Calibrage, Duo, Editeur, Ecoute };
 
 	uint64 gImagesMax = 0;
 	NkString gCheminMorceau = "ressources/morceaux/premier.txt";
@@ -63,6 +71,7 @@ namespace {
 	NkString gHote = "127.0.0.1";
 	uint16 gPort = reseau::PORT_PAR_DEFAUT;
 	bool gCalibrer = false;
+	bool gEditer = false;
 	bool gAuto = false;
 	int64 gDecalage = 0;
 	bool gDecalageDonne = false;
@@ -146,20 +155,30 @@ namespace {
 					}
 					mAvanceMs = 0;
 				}
+				mFil.Demarrer();
 				const bool interrompue = gMode == Mode::Solo && mSauvegarde.partie.presente &&
 										 mSauvegarde.partie.morceau == gCheminMorceau;
-				if (gCalibrer) {
-					OuvrirCalibrage();
-				} else if (interrompue && gReprendre) {
-					Reprendre();
-				} else if (interrompue && !gAuto) {
-					mRepriseProposee = true; // le joueur choisit : R ou Espace
-					mSon.LancerMusique(30000);
-				} else if (gMode == Mode::Solo) {
-					LancerSolo();
-				}
+				mRepriseProposee = interrompue; // vrai dès maintenant : quitter pendant le chargement ne perd pas la partie
+				const Suite suite = gMode == Mode::Duo ? (gCalibrer ? Suite::Calibrage : Suite::Duo)
+									: gCalibrer ? Suite::Calibrage
+									: gEditer ? Suite::Editeur
+									: interrompue && gReprendre ? Suite::Reprendre
+									: interrompue && !gAuto ? Suite::Proposer // le joueur choisit : R ou Espace
+															: Suite::Solo;
+				Charger(DureeMusiqueSolo(), suite);
 				(void)mDerniereImage.Reset();
 				return true;
+			}
+
+			bool OnEvent(const NkEvent &e) override {
+				if (mEcran == Ecran::Editeur) {
+					ecran::EcranEditeur::Transmettre(e, Gui().input, EchelleRendu());
+				}
+				return false; // la suite (OnKeyPress...) se fait comme d'habitude
+			}
+
+			bool OnCloseRequested() override {
+				return mEcran != Ecran::Editeur || mEditeur.DemanderAbandon();
 			}
 
 			bool OnKeyPress(const NkKeyPressEvent &e) override {
@@ -167,8 +186,29 @@ namespace {
 				if (k == NkKey::NK_ESCAPE) {
 					if (mEcran == Ecran::Calibrage) {
 						FermerCalibrage();
+					} else if (mEcran == Ecran::Editeur) {
+						if (mEditeur.DemanderAbandon()) {
+							FermerEditeur();
+						}
 					} else {
 						Quit();
+					}
+					return true;
+				}
+				if (mEcran == Ecran::Chargement) {
+					return true;
+				}
+				if (mEcran == Ecran::Editeur) {
+					// Seulement avec Ctrl : les lettres seules vont dans les champs de texte. NkKey suit le QWERTY :
+					// en AZERTY, la touche marquée Z est NK_W.
+					if (e.HasCtrl()) {
+						if (k == NkKey::NK_S && mEditeur.Enregistrer()) {
+							MorceauEnregistre();
+						} else if (k == NkKey::NK_W) {
+							mEditeur.Annuler();
+						} else if (k == NkKey::NK_Y) {
+							mEditeur.Retablir();
+						}
 					}
 					return true;
 				}
@@ -197,11 +237,15 @@ namespace {
 					return true;
 				}
 				if (gMode == Mode::Solo && k == NkKey::NK_SPACE) {
-					LancerSolo();
+					Charger(DureeMusiqueSolo(), Suite::Solo);
 					return true;
 				}
 				if (gMode == Mode::Solo && k == NkKey::NK_C) {
 					OuvrirCalibrage();
+					return true;
+				}
+				if (gMode == Mode::Solo && k == NkKey::NK_E) {
+					OuvrirEditeur();
 					return true;
 				}
 				const int32 lame = LamePourTouche(k);
@@ -221,12 +265,16 @@ namespace {
 				}
 				++mImages;
 
-				if (mEcran == Ecran::Calibrage) {
+				if (mEcran == Ecran::Chargement) {
+					TickChargement();
+				} else if (mEcran == Ecran::Calibrage) {
 					TickCalibrage();
+				} else if (mEcran == Ecran::Editeur) {
+					TickEcoute();
 				} else if (mJeuEnCours) {
 					TickPartie();
 				}
-				if (gMode == Mode::Duo) {
+				if (gMode == Mode::Duo && mEcran != Ecran::Chargement) {
 					TickDuo(); // après la partie : une fin de réponse change de phase dans la même image
 				}
 				if (mJournal.Actif() && mJournal.Change() && mChronoSauvegarde.Elapsed().milliseconds >= SAUVEGARDE_PERIODE_MS) {
@@ -247,7 +295,11 @@ namespace {
 			void OnDraw(nkgui::NkGuiDrawList &dl) override {
 				const ecran::Disposition d = ecran::Disposition::Pour(LargeurLogique(), HauteurLogique());
 				ecran::DessinerFond(dl, d);
-				if (mEcran == Ecran::Calibrage) {
+				if (mEcran == Ecran::Chargement) {
+					DessinerChargement(dl, d);
+				} else if (mEcran == Ecran::Editeur) {
+					DessinerEditeur(dl, d);
+				} else if (mEcran == Ecran::Calibrage) {
 					DessinerCalibrage(dl, d);
 				} else {
 					const int64 t = TempsJugeMs();
@@ -269,12 +321,16 @@ namespace {
 				if (gMode == Mode::Duo) {
 					EcrireMesureReseau();
 				}
+				mFil.Attendre(); // un chargement en cours finit d'abord : il se sert de mSon
 				// Une sortie normale garde aussi la partie en cours : elle pourra être reprise.
 				Enregistrer();
+				mFil.Arreter(); // finit la dernière sauvegarde ; après, plus rien n'est partagé
+				SignalerEcrituresRatees();
 				if (mEcritures > 0) {
-					logger.Info("[mesure sauvegarde] {0} ecritures ; duree moyenne {1} ms, max {2} ms ; {3} evenements dans le journal",
+					logger.Info("[mesure sauvegarde] {0} ecritures sur le fil de travail ; duree moyenne {1} ms, max {2} ms ; {3} evenements dans le journal ; depot sur le fil principal : max {4} ms",
 								mEcritures, NkPrintf("%.3f", mSommeEcritureMs / mEcritures).CStr(),
-								NkPrintf("%.3f", mMaxEcritureMs).CStr(), (unsigned long long)mSauvegarde.partie.evenements.Size());
+								NkPrintf("%.3f", mMaxEcritureMs).CStr(), (unsigned long long)mSauvegarde.partie.evenements.Size(),
+								NkPrintf("%.3f", mMaxDepotMs).CStr());
 				}
 				mLiaison.Fermer();
 				mSon.Arreter();
@@ -289,6 +345,143 @@ namespace {
 			/// L'instant du morceau tel que le joueur l'entend : avance retirée, décalage du calibrage retiré.
 			int64 TempsJugeMs() noexcept { return TempsSonMs() - mAvanceMs - mDecalageMs; }
 
+			// ── Charger les sons sur le fil de travail (S4) ──────────────────────
+
+			int64 DureeMusiqueSolo() const noexcept { return AVANCE_SOLO_MS + mMorceau.DureeMs() + 3000; }
+
+			/// Fabrique ce qui manque pour une musique de cette durée, puis fait la suite. Tout de suite si tout est prêt.
+			void Charger(int64 dureeMusiqueMs, Suite suite) {
+				if (!mSon.AFabriquer(dureeMusiqueMs)) {
+					Continuer(suite);
+					return;
+				}
+				mSon.ArreterMusique();
+				mEcran = Ecran::Chargement;
+				mSuite = suite;
+				mSonPret.Store(false);
+				(void)mChronoChargement.Reset();
+				// Jusqu'à mSonPret, seul le fil de travail touche à mSon.
+				mFil.Ajouter([this, dureeMusiqueMs] {
+					mSon.Fabriquer(dureeMusiqueMs);
+					mSonPret.Store(true);
+				});
+			}
+
+			void TickChargement() {
+				if (mSonPret.Load()) {
+					logger.Info("[mesure chargement] sons prets en {0} ms, sur le fil de travail",
+								NkPrintf("%.1f", mChronoChargement.Elapsed().milliseconds).CStr());
+					Continuer(mSuite);
+				}
+			}
+
+			void Continuer(Suite suite) {
+				mEcran = Ecran::Jeu;
+				switch (suite) {
+					case Suite::Solo:      LancerSolo(); break;
+					case Suite::Reprendre: Reprendre(); break;
+					case Suite::Proposer:  mSon.LancerMusique(30000); break;
+					case Suite::Calibrage: OuvrirCalibrage(); break;
+					case Suite::Duo:       break; // TickDuo prend la main
+					case Suite::Editeur:   OuvrirEditeur(); break;
+					case Suite::Ecoute:
+						mEcran = Ecran::Editeur;
+						mSon.LancerMusique(DureeEcoute());
+						mEcoute = true;
+						mEcouteVueMs = mEditeur.DepartEcouteMs() - 1;
+						mEcouteDepartMs = mEditeur.DepartEcouteMs();
+						break;
+				}
+			}
+
+			void DessinerChargement(nkgui::NkGuiDrawList &dl, const ecran::Disposition &d) {
+				// Trois ronds qui s'allument à tour de rôle : l'image vit pendant que le fil travaille.
+				const int32 allume = static_cast<int32>(mChronoChargement.Elapsed().milliseconds / 150.0) % 3;
+				for (int32 i = 0; i < 3; ++i) {
+					dl.AddCircleFilled(nkgui::NkVec2(d.largeur * 0.5f + static_cast<float32>(i - 1) * 34.f, d.hauteur * 0.55f), 10.f,
+									   nkgui::NkColor(255, 214, 64, i == allume ? 255 : 70));
+				}
+				renderer::NkTexteCentre(dl, FontTitle(), d.largeur * 0.5f, d.hauteur * 0.4f, "Preparation des sons...",
+										nkgui::NkColor(240, 228, 200));
+			}
+
+			// ── L'éditeur de morceaux (S4) ───────────────────────────────────────
+
+			void OuvrirEditeur() {
+				if (mJournal.Actif()) { // la partie en cours est gardée : R la reprendra en sortant
+					Enregistrer();
+					mJournal.Arreter();
+					mRepriseProposee = true;
+				}
+				mJeuEnCours = false;
+				mSon.ArreterMusique();
+				mEditeur.Ouvrir(gCheminMorceau.CStr(), mMorceau);
+				mEcoute = false;
+				mEcran = Ecran::Editeur;
+			}
+
+			void FermerEditeur() {
+				mEcoute = false;
+				mMotAge = 99.f;
+				Charger(DureeMusiqueSolo(), mRepriseProposee ? Suite::Proposer : Suite::Solo);
+			}
+
+			/// Le fichier du jeu vient de changer : une partie interrompue sur l'ancienne version ne se reprend plus.
+			void MorceauEnregistre() {
+				if (gCheminMorceau == mEditeur.Chemin()) {
+					mMorceau = mEditeur.LeMorceau();
+					mRepriseProposee = false;
+				}
+			}
+
+			int64 DureeEcoute() const noexcept {
+				const int64 reste = mEditeur.LeMorceau().DureeMs() - mEditeur.DepartEcouteMs();
+				return (reste > 0 ? reste : 0) + 3000;
+			}
+
+			int64 TempsEcouteMs() noexcept { return mEcoute ? mEcouteDepartMs + TempsSonMs() : -1; }
+
+			void TickEcoute() {
+				if (!mEcoute) {
+					return;
+				}
+				// Les notes passées depuis la dernière image (on peut modifier le morceau pendant l'écoute).
+				const int64 t = TempsEcouteMs();
+				const Morceau &m = mEditeur.LeMorceau();
+				for (usize i = 0; i < m.NombreDeNotes(); ++i) {
+					if (m.NoteA(i).tempsMs > mEcouteVueMs && m.NoteA(i).tempsMs <= t) {
+						mSon.JouerLame(m.NoteA(i).lame);
+					}
+				}
+				mEcouteVueMs = t > mEcouteVueMs ? t : mEcouteVueMs;
+				if (t > m.DureeMs() + 1000 && t > mEcouteDepartMs + 1000) {
+					ArreterEcoute();
+				}
+			}
+
+			void ArreterEcoute() {
+				mEcoute = false;
+				mSon.ArreterMusique();
+			}
+
+			void DessinerEditeur(nkgui::NkGuiDrawList &dl, const ecran::Disposition &d) {
+				const ecran::ActionEditeur a = mEditeur.Dessiner(Gui(), dl, FontSmall(), d.largeur, d.hauteur, TempsEcouteMs());
+				switch (a.type) {
+					case ecran::ActionEditeur::Type::Rien:       break;
+					case ecran::ActionEditeur::Type::Entendre:   mSon.JouerLame(a.lame); break;
+					case ecran::ActionEditeur::Type::Ecouter:    Charger(DureeEcoute(), Suite::Ecoute); break;
+					case ecran::ActionEditeur::Type::Arreter:    ArreterEcoute(); break;
+					case ecran::ActionEditeur::Type::Enregistre: MorceauEnregistre(); break;
+					case ecran::ActionEditeur::Type::Fermer:     FermerEditeur(); break;
+					case ecran::ActionEditeur::Type::Jouer:
+						mEcoute = false;
+						gCheminMorceau = mEditeur.Chemin();
+						mMorceau = mEditeur.LeMorceau();
+						Charger(DureeMusiqueSolo(), Suite::Solo);
+						break;
+				}
+			}
+
 			// ── Jouer (solo, ou répondre à deux) ─────────────────────────────────
 
 			void LancerSolo() {
@@ -296,7 +489,7 @@ namespace {
 				mPartie.Charger(mMorceau);
 				mJournal.Commencer(gCheminMorceau.CStr());
 				mRepriseProposee = false;
-				mSon.LancerMusique(AVANCE_SOLO_MS + mMorceau.DureeMs() + 3000);
+				mSon.LancerMusique(DureeMusiqueSolo());
 				mJeuEnCours = true;
 				mFinAnnoncee = false;
 				mMotAge = 99.f;
@@ -332,14 +525,34 @@ namespace {
 				} else if (gMode == Mode::Solo && !mRepriseProposee) {
 					mSauvegarde.partie.Effacer();
 				}
+				// S4 : l'écriture (~12 ms) se fait sur le fil de travail, avec une copie. Une seule file : dans l'ordre.
 				NkChrono c;
-				const bool ok = EcrireSauvegardeSure(gCheminSauvegarde.CStr(), mSauvegarde);
-				const float64 ms = c.Elapsed().milliseconds;
-				++mEcritures;
-				mSommeEcritureMs += ms;
-				mMaxEcritureMs = ms > mMaxEcritureMs ? ms : mMaxEcritureMs;
-				if (!ok) {
-					logger.Warn("[sauvegarde] ecriture impossible : {0}", gCheminSauvegarde.CStr());
+				const Sauvegarde copie = mSauvegarde;
+				mFil.Ajouter([this, copie] {
+					NkChrono duree;
+					const bool ok = EcrireSauvegardeSure(gCheminSauvegarde.CStr(), copie);
+					const float64 ms = duree.Elapsed().milliseconds;
+					threading::NkScopedLockMutex verrou(mVerrouMesure);
+					++mEcritures;
+					mEcrituresRatees += ok ? 0 : 1;
+					mSommeEcritureMs += ms;
+					mMaxEcritureMs = ms > mMaxEcritureMs ? ms : mMaxEcritureMs;
+				});
+				const float64 depot = c.Elapsed().milliseconds;
+				mMaxDepotMs = depot > mMaxDepotMs ? depot : mMaxDepotMs;
+				SignalerEcrituresRatees();
+			}
+
+			/// Le journal du moteur n'est écrit que par le fil principal.
+			void SignalerEcrituresRatees() {
+				uint32 ratees = 0;
+				{
+					threading::NkScopedLockMutex verrou(mVerrouMesure);
+					ratees = mEcrituresRatees;
+					mEcrituresRatees = 0;
+				}
+				if (ratees > 0) {
+					logger.Warn("[sauvegarde] {0} ecriture(s) impossible(s) : {1}", ratees, gCheminSauvegarde.CStr());
 				}
 			}
 
@@ -480,7 +693,7 @@ namespace {
 			void OuvrirCalibrage() {
 				mEcran = Ecran::Calibrage;
 				mCalibrage.Recommencer();
-				mSon.LancerMetronome(30000, CALIBRAGE_PERIODE_MS);
+				mSon.LancerMetronome();
 			}
 
 			void FrapperCalibrage() {
@@ -513,7 +726,7 @@ namespace {
 			void FermerCalibrage() {
 				mEcran = Ecran::Jeu;
 				if (gMode == Mode::Solo) {
-					LancerSolo();
+					Charger(DureeMusiqueSolo(), Suite::Solo);
 				} else {
 					mPhaseVue = reseau::PhaseDuel::Connexion; // refait l'entrée dans la phase en cours
 				}
@@ -584,7 +797,7 @@ namespace {
 						NkPrintf("Partie interrompue a %.1f s : R pour la reprendre, Espace pour une nouvelle",
 								 static_cast<float64>(mSauvegarde.partie.tempsMs) / 1000.0);
 					const char *etat = mRepriseProposee ? interrompue.CStr()
-									   : t < 0 ? "Pret ?   (C : calibrage)"
+									   : t < 0 ? "Pret ?   (C : calibrage, E : editeur)"
 									   : mPartie.Etat() == EtatPartie::Victoire ? (mRecord ? "Victoire, et record ! Espace pour rejouer"
 																						   : "Victoire ! Espace pour rejouer")
 									   : mPartie.Etat() == EtatPartie::Defaite  ? "Defaite... Espace pour rejouer"
@@ -679,6 +892,17 @@ namespace {
 			NkChrono mChronoSauvegarde;
 			bool mRepriseProposee = false;
 			bool mRecord = false;
+			ecran::FilTravail mFil;     ///< S4 : fabrique les sons, écrit la sauvegarde
+			NkAtomic<bool> mSonPret{false};
+			Suite mSuite = Suite::Solo;
+			NkChrono mChronoChargement;
+			ecran::EcranEditeur mEditeur;
+			bool mEcoute = false;
+			int64 mEcouteDepartMs = 0;
+			int64 mEcouteVueMs = 0;     ///< les notes jusqu'ici ont été jouées
+			float64 mMaxDepotMs = 0.0;
+			threading::NkMutex mVerrouMesure; ///< protège les 4 mesures qui suivent
+			uint32 mEcrituresRatees = 0;
 			uint32 mEcritures = 0;
 			float64 mSommeEcritureMs = 0.0;
 			float64 mMaxEcritureMs = 0.0;
@@ -716,7 +940,7 @@ namespace {
 NKENTSEU_DEFINE_APP_DATA(([]() {
 	nkentseu::NkAppData d{};
 	d.appName = "Balafon";
-	d.appVersion = "0.4.0";
+	d.appVersion = "0.4.1";
 	return d;
 })());
 
@@ -733,6 +957,8 @@ int nkmain(const nkentseu::NkEntryState &state) {
 			gCheminMorceau = state.args[i + 1];
 		} else if (a == "--calibrer") {
 			gCalibrer = true;
+		} else if (a == "--editer") {
+			gEditer = true;
 		} else if (a == "--auto") {
 			gAuto = true;
 		} else if (a == "--decalage" && suivant && state.args[i + 1].ToInt64(s)) {

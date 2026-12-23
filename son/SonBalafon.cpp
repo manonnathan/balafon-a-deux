@@ -1,6 +1,7 @@
 // son/SonBalafon.cpp — AUTEUR : ASSAKO MANON KARIM NATHAN (A) — avec l'aide de Claude (voir CREDITS.md)
 #include "SonBalafon.h"
 #include "NKLogger/NkLog.h"
+#include "regles/Calibrage.h"
 
 namespace balafon {
 	namespace son {
@@ -11,7 +12,7 @@ namespace balafon {
 			Arreter();
 		}
 
-		bool SonBalafon::Fabriquer(const NkVector<float32> &tampon, AudioSample &sortie) {
+		bool SonBalafon::Remplir(const NkVector<float32> &tampon, AudioSample &sortie) {
 			if (tampon.Size() == 0) {
 				return false;
 			}
@@ -50,19 +51,38 @@ namespace balafon {
 				logger.Warn("[son] pas de sortie audio : le jeu continue sans son");
 				return false;
 			}
-			NkVector<float32> tampon;
-			for (int32 i = 0; i < NB_LAMES; ++i) {
-				SynthetiserLame(i, tampon);
-				Fabriquer(tampon, mLames[i]);
-			}
-			for (int32 i = 0; i < static_cast<int32>(Bruitage::Nombre); ++i) {
-				SynthetiserBruitage(static_cast<Bruitage>(i), tampon);
-				Fabriquer(tampon, mBruitages[i]);
-			}
 			mActif = true;
 			logger.Info("[son] {0} : {1} Hz, tampon {2}, latence annoncee {3} ms", moteur.GetBackendName(),
 						moteur.GetSampleRate(), moteur.GetBufferSize(), moteur.GetLatencyMs());
 			return true;
+		}
+
+		bool SonBalafon::AFabriquer(int64 dureeMusiqueMs) const noexcept {
+			return mActif && (mDureeMusiqueMs == 0 || dureeMusiqueMs > mDureeMusiqueMs);
+		}
+
+		void SonBalafon::Fabriquer(int64 dureeMusiqueMs) {
+			if (!AFabriquer(dureeMusiqueMs)) {
+				return;
+			}
+			NkVector<float32> tampon;
+			if (mDureeMusiqueMs == 0) { // la première fois : tout sauf la musique
+				for (int32 i = 0; i < NB_LAMES; ++i) {
+					SynthetiserLame(i, tampon);
+					Remplir(tampon, mLames[i]);
+				}
+				for (int32 i = 0; i < static_cast<int32>(Bruitage::Nombre); ++i) {
+					SynthetiserBruitage(static_cast<Bruitage>(i), tampon);
+					Remplir(tampon, mBruitages[i]);
+				}
+				SynthetiserMetronome(30000, CALIBRAGE_PERIODE_MS, tampon);
+				Remplir(tampon, mMetronome);
+			}
+			const int64 duree = dureeMusiqueMs > 40000 ? dureeMusiqueMs : 40000;
+			SynthetiserMusique(duree, tampon);
+			Liberer(mMusique);
+			Remplir(tampon, mMusique);
+			mDureeMusiqueMs = duree;
 		}
 
 		void SonBalafon::Arreter() {
@@ -78,12 +98,14 @@ namespace balafon {
 				Liberer(mBruitages[i]);
 			}
 			Liberer(mMusique);
-			mPiste = Piste::Aucune;
+			Liberer(mMetronome);
+			mPiste = nullptr;
+			mDureeMusiqueMs = 0;
 			AudioEngine::Instance().Shutdown();
 			mActif = false;
 		}
 
-		void SonBalafon::LancerPiste(Piste piste, int64 dureeMs, int64 periodeMs, float32 volume) {
+		void SonBalafon::LancerPiste(AudioSample &piste, float32 volume) {
 			mHorloge.Remettre();
 			(void)mChrono.Reset();
 			mMusiqueLancee = true;
@@ -94,36 +116,27 @@ namespace balafon {
 				AudioEngine::Instance().Stop(mVoixMusique);
 			}
 			mVoixMusique = AUDIO_HANDLE_INVALID;
-			// Fabriquer une piste prend du temps (un demi-million d'échantillons pour 30 s) : on la garde,
-			// et on ne la refait que si on en veut une autre, ou une plus longue. Au moins 40 s d'un coup.
-			if (piste != mPiste || dureeMs > mDureePisteMs || !mMusique.IsValid()) {
-				const int64 duree = dureeMs > 40000 ? dureeMs : 40000;
-				NkVector<float32> tampon;
-				if (piste == Piste::Musique) {
-					SynthetiserMusique(duree, tampon);
-				} else {
-					SynthetiserMetronome(duree, periodeMs, tampon);
-				}
-				Liberer(mMusique);
-				mPiste = Piste::Aucune;
-				if (!Fabriquer(tampon, mMusique)) {
-					return;
-				}
-				mPiste = piste;
-				mDureePisteMs = duree;
+			if (!piste.IsValid()) {
+				return; // pas fabriquée : le chronomètre prend le relais
 			}
+			mPiste = &piste;
 			VoiceParams p;
 			p.volume = mCoupe ? 0.f : volume;
 			p.bus = "Music";
-			mVoixMusique = AudioEngine::Instance().Play(mMusique, p);
+			mVoixMusique = AudioEngine::Instance().Play(piste, p);
 		}
 
 		void SonBalafon::LancerMusique(int64 dureeMs) {
-			LancerPiste(Piste::Musique, dureeMs, 0, mVolumeMusique);
+			if (AFabriquer(dureeMs)) { // ne devrait pas arriver : le jeu passe par l'écran de chargement
+				logger.Warn("[son] musique de {0} ms fabriquee sur le fil principal", dureeMs);
+				ArreterMusique();
+				Fabriquer(dureeMs);
+			}
+			LancerPiste(mMusique, mVolumeMusique);
 		}
 
-		void SonBalafon::LancerMetronome(int64 dureeMs, int64 periodeMs) {
-			LancerPiste(Piste::Metronome, dureeMs, periodeMs, 1.f);
+		void SonBalafon::LancerMetronome() {
+			LancerPiste(mMetronome, 1.f);
 		}
 
 		void SonBalafon::ArreterMusique() {
@@ -145,7 +158,7 @@ namespace balafon {
 			AudioEngine &moteur = AudioEngine::Instance();
 			if (!moteur.IsPlaying(mVoixMusique)) {
 				// La musique est finie (elle dure plus que le morceau) : le temps reste à sa fin.
-				return mHorloge.Lire(static_cast<float64>(mMusique.GetDuration()) * 1000.0, chrono);
+				return mHorloge.Lire(static_cast<float64>(mPiste->GetDuration()) * 1000.0, chrono);
 			}
 			const float64 position = static_cast<float64>(moteur.GetPlaybackPosition(mVoixMusique)) * 1000.0;
 			return mHorloge.Lire(position, chrono);

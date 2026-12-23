@@ -93,3 +93,23 @@ de courant pour le programme) après 7, 8, 9, 10 ou 11 s, puis relancé avec `--
 - L'automate rate parfois une note au tout début du morceau à cause d'une image de ~237 ms (`[auto] 1 note(s) ratee(s)
   a 220 ms (image de 237.0 ms)`), avec ou sans coupure : c'est l'à-coup du premier affichage du mot du jugement, pas la
   sauvegarde. À chercher dans `ecran/` (S5).
+
+## S4 — le fil de travail (23/12/2026)
+**Méthode.** Machine M1, Debug, DirectX 11. `balafon.exe --auto --images 950`, trois fois, seul sur la machine.
+« Avant » : les mesures du S3 et du S4 ci-dessus, tout sur le fil principal.
+
+| Mesure | Avant | Avec le fil de travail |
+|---|---|---|
+| Image la plus longue | ~237 à 300 ms | 61 à 71 ms |
+| Images de plus de 33,3 ms | | 1 sur 949, à chaque essai |
+| Intervalle moyen | | 16,77 à 16,83 ms |
+| Sauvegarde, vue du fil principal | 12,3 ms en moyenne, 23,4 au plus | 0,5 ms au plus (le dépôt de la copie) |
+| Fabrication des sons | musique seule : ~240 à 300 ms, image arrêtée | tous les sons : 950 à 1330 ms, l'image continue |
+| Notes ratées par l'automate | parfois 1 au début | 0 (2800 points, trois fois) |
+
+**Lecture.**
+- L'à-coup du début, attribué plus haut au premier affichage du mot du jugement, a disparu avec ce changement :
+  il venait donc sans doute de la fabrication de la musique, pas de l'affichage.
+- L'écriture sur le disque a été bien plus lente ce jour-là (53 à 245 ms en moyenne, une à **2,4 s**), sans doute à cause
+  d'autres programmes. L'image n'en a rien vu. Mais une coupure à ce moment-là perdrait plus que la seconde annoncée.
+- Le chargement dure plus longtemps qu'avant car il fabrique tout d'un coup, métronome compris. À remesurer en Release (S6).

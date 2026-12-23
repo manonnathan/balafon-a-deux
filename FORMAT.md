@@ -32,6 +32,9 @@ titre Le premier morceau
 | `MorceauVide` | aucune note dans le fichier |
 | `FichierIntrouvable` | chemin faux ou fichier vide |
 
+**Écrit par l'éditeur** (`regles/EcrivainMorceau.h`) : une ligne de commentaire, le titre, puis les notes dans l'ordre du temps.
+Les commentaires d'un fichier écrit à la main ne sont **pas** gardés ; l'ancienne version reste à côté, en `.bak`.
+
 ## 2. La sauvegarde (`sauvegarde.txt`) — S4
 Code : `regles/Sauvegarde.h`. Tests : `tests/test_sauvegarde.cpp`. Le chemin se change avec `--sauvegarde <chemin>`.
 
@@ -95,4 +98,3 @@ n'existe que si l'écriture a été coupée entre les étapes 1 et 3 : c'est alo
 | après 3 | principal, `.bak` | principal |
 | principal abîmé | principal abîmé, `.bak` | `.bak` |
 | rien de valide | — | réglages par défaut, et le journal le dit |
-
