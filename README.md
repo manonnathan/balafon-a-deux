@@ -14,7 +14,8 @@ RIHEN Academy · ANI-2053 · classe AN2 · projet de décembre, piste jeu · suj
 | S2 | Lecteur de morceaux, jugement parfaite/juste/ratée et ses tests, fenêtre avec le balafon et les notes, touches, animations, score en NKFont, première mesure du temps d'image |
 | S3 | Logique complète (victoire, défaite), deux copies identiques, son des lames, musique, 5 bruitages, temps du jeu sur l'horloge du son ; écran de calibrage, réseau local, partie à deux en question-réponse |
 | S4 | Sauvegarde versionnée, reprise d'une partie après une fermeture brutale, volume et coupure du son enregistrés ; fil de travail (sons et sauvegarde), éditeur de morceaux |
-| S5 → S6 | Voir [EQUIPE.md](EQUIPE.md) |
+| S5 (en cours) | Marteler toutes les lames ne fait plus gagner ; protocole des essais avec 3 testeurs ([docs/TESTS.md](docs/TESTS.md)) |
+| S6 | Voir [EQUIPE.md](EQUIPE.md) |
 
 ## Ce qu'il faut
 - **NKCode 1.7.1** (Jenga et le compilateur clang-mingw).
@@ -97,7 +98,7 @@ titre Mon morceau
 | `ecran/` | La fenêtre, le dessin du balafon et des notes | B |
 | `reseau/` | Le jeu à deux en réseau local (S3) | B |
 | `ressources/` | Les morceaux, puis les sons et images | B |
-| `docs/` | [FICHE.md](docs/FICHE.md), puis TESTS.md (S5) | A |
+| `docs/` | [FICHE.md](docs/FICHE.md), [TESTS.md](docs/TESTS.md) | A |
 | `balafon.jenga` | L'espace Jenga | B |
 
 ## Documents

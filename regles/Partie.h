@@ -4,7 +4,7 @@
 // Une Partie possède son morceau et son juge, et décide de la fin :
 //   - DÉFAITE  : DEFAITE_RATEES_AFFILEE notes ratées d'affilée ;
 //   - VICTOIRE : le morceau est fini avec au moins VICTOIRE_TAUX_PCT % de notes
-//                réussies (parfaites + justes) ;
+//                réussies (parfaites + justes), frappes en trop comprises (voir TauxReussitePct) ;
 //   - sinon, morceau fini sous le seuil : défaite aussi.
 //
 // Elle n'avance QUE par deux événements, horodatés par l'appelant :
@@ -62,7 +62,12 @@ namespace balafon {
 			int32 MeilleureSerie() const noexcept { return mJuge.MeilleureSerie(); }
 			int32 RateesAffilee() const noexcept { return mRateesAffilee; }
 
+			/// Frappes dans le vide depuis la première note (avant : le joueur essaie ses touches, on ne compte pas).
+			int32 FrappesVides() const noexcept { return mFrappesVides; }
+
 			/// Réussites (parfaites + justes) en pourcentage des notes déjà jouées (0 si aucune).
+			/// S5 : une frappe dans le vide est tolérée par note jouée ; au-delà, chacune compte comme une
+			/// note ratée. Sans cela, marteler les 8 lames sans écouter faisait gagner.
 			int32 TauxReussitePct() const noexcept;
 
 			const Morceau &LeMorceau() const noexcept { return mMorceau; }
@@ -79,6 +84,7 @@ namespace balafon {
 			Juge mJuge;
 			EtatPartie mEtat = EtatPartie::EnCours;
 			int32 mRateesAffilee = 0;
+			int32 mFrappesVides = 0;
 	};
 
 } // namespace balafon

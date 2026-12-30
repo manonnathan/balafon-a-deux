@@ -122,6 +122,59 @@ int main() {
 		Egal("60 % : victoire", E(p.Etat()), E(EtatPartie::Victoire));
 	}
 
+	// --- S5 : marteler toutes les lames sans écouter ne doit pas faire gagner ---
+	{
+		Partie p;
+		p.Charger(DixNotes());
+		for (int64 t = 0; t <= 10200 && !p.EstFinie(); t += 100) { // les 8 lames, 10 fois par seconde
+			for (int32 l = 0; l < NB_LAMES; ++l) {
+				p.Frapper(l, t);
+			}
+			p.Avancer(t);
+		}
+		Egal("marteler : les 10 notes sont pourtant touchees", (long long)p.LeMorceau().Compter(EtatNote::Ratee), 0);
+		Egal("marteler : defaite", E(p.Etat()), E(EtatPartie::Defaite));
+
+		const Partie copie(p);
+		Egal("copie : memes frappes vides", copie.FrappesVides(), p.FrappesVides());
+		Egal("copie : meme empreinte", copie.Empreinte() == p.Empreinte(), 1);
+		p.Recommencer();
+		Egal("recommencer : 0 frappe vide", p.FrappesVides(), 0);
+	}
+
+	// --- Une touche tapée deux fois à chaque note reste permise, et l'échauffement ne compte pas ---
+	{
+		Partie p;
+		p.Charger(DixNotes());
+		for (int32 k = 0; k < 20; ++k) {
+			p.Frapper(k % NB_LAMES, 899); // avant la fenêtre de la première note (1000 - 100)
+		}
+		Egal("echauffement : rien de compte", p.FrappesVides(), 0);
+		p.Frapper(0, 900); // la première note est sur la lame 1 : dans le vide, et cette fois compté
+		Egal("dans la fenetre de la premiere note : compte", p.FrappesVides(), 1);
+		for (int32 k = 1; k <= 10; ++k) {
+			p.Frapper(k % NB_LAMES, 1000LL * k);
+			p.Frapper(k % NB_LAMES, 1000LL * k + 80); // le doublon (ignoré après la 10e : partie finie)
+		}
+		Egal("doublons : 10 frappes vides", p.FrappesVides(), 10);
+		Egal("doublons : taux 100 %", p.TauxReussitePct(), 100);
+		Egal("doublons : victoire", E(p.Etat()), E(EtatPartie::Victoire));
+	}
+
+	// --- Au-delà d'une par note, une frappe vide pèse comme une ratée : 10 / (10 + 7) = 58 % ---
+	{
+		Partie p;
+		p.Charger(DixNotes());
+		for (int32 k = 0; k < 17; ++k) {
+			p.Frapper(0, 1500);
+		}
+		for (int32 k = 1; k <= 10; ++k) {
+			p.Frapper(k % NB_LAMES, 1000LL * k);
+		}
+		Egal("17 frappes vides : taux 58 %", p.TauxReussitePct(), 58);
+		Egal("17 frappes vides : defaite", E(p.Etat()), E(EtatPartie::Defaite));
+	}
+
 	// --- Morceau vide : jamais fini ---
 	{
 		Partie p;

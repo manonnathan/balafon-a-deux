@@ -45,6 +45,7 @@ lame au bon moment, et chaque frappe est jugée à la milliseconde.
 - Un éditeur de morceaux (NKGui) écrit les fichiers texte.
 
 ## Fin de partie
-- **Victoire** : le morceau est fini avec un taux de notes réussies (parfaites + justes) suffisant.
+- **Victoire** : le morceau est fini avec un taux de notes réussies (parfaites + justes) suffisant
+  (60 %). Les frappes dans le vide en trop comptent comme des ratées (D15).
 - **Défaite** : trop de notes ratées d'affilée.
 - Les seuils exacts seront fixés au S3 (logique complète) et notés dans DECISIONS.md.

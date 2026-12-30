@@ -37,7 +37,7 @@ namespace balafon {
 			}
 		}
 		if (r.indiceNote < 0) {
-			return r; // frappe dans le vide : ni point, ni série cassée
+			return r; // frappe dans le vide : ni point, ni série cassée (Partie la compte, S5)
 		}
 		r.jugement = JugerEcart(r.ecartMs);
 		mMorceau.NoteA(static_cast<usize>(r.indiceNote)).etat = r.jugement;

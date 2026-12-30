@@ -108,3 +108,15 @@ rétablir) est dans `regles/EditeurMorceau.h`, testée sans fenêtre ; `ecran/Ec
 On ne joue que sur un morceau **enregistré**, pour que les records aillent avec le fichier.
 **Pourquoi.** Les pas tombent sur l'accompagnement à 120 bpm (500 ms = un temps). L'ancien fichier est gardé en `.bak`.
 **À savoir.** L'enveloppe `NkCanvasGuiApp` du kit ne transmet pas la souris ni le clavier à NKGui : `EcranEditeur::Transmettre` le fait.
+
+## D15 — Les frappes dans le vide comptent dans la réussite (S5, 30/12/2026)
+**Le défaut.** Une frappe dans le vide ne coûtait rien : frapper les 8 lames 10 fois par seconde, sans écouter, touchait
+toutes les notes et donnait la victoire. Vérifié par un test avant la correction (`tests/test_partie.cpp`, « marteler »).
+**Choix.** Une frappe vide est tolérée par note jouée ; au-delà, chacune pèse comme une note ratée dans le taux de
+réussite (seuil de victoire inchangé : 60 %). Les frappes d'avant la première note ne comptent pas.
+**Pourquoi.** Un débutant qui double ses frappes ou se trompe de lame n'est pas puni ; marteler fait perdre.
+**Sauvegarde.** Le format ne change pas : le journal notait déjà toutes les frappes. Une partie en cours enregistrée
+avant ce changement se reprend si elle n'a pas de frappe vide ; sinon la reprise est refusée, sans perdre les réglages.
+**Limite.** Le score et la série ne changent pas : marteler rapporte encore des points, donc un record possible, et le
+mode à deux compare des scores. À revoir avec les retours des testeurs.
+**Écarté.** Casser la série à chaque frappe vide (trop dur), retirer des points (changerait les records enregistrés).
