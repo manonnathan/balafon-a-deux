@@ -11,6 +11,7 @@ namespace balafon {
 				case PhaseDuel::Composer:       return "composer";
 				case PhaseDuel::AttendreScore:  return "attendre le score";
 				case PhaseDuel::AttendrePhrase: return "attendre la phrase";
+				case PhaseDuel::Ecouter:        return "ecouter";
 				case PhaseDuel::Repondre:       return "repondre";
 				case PhaseDuel::Fini:           return "fini";
 			}
@@ -66,7 +67,8 @@ namespace balafon {
 				for (int32 i = 0; i < m.nbFrappes; ++i) {
 					mPhraseRecue.Ajouter(PHRASE_DEBUT_MS + m.frappes[i].tempsMs, m.frappes[i].lame);
 				}
-				mPhase = PhaseDuel::Repondre;
+				mEntendues = 0;
+				mPhase = PhaseDuel::Ecouter;
 				return true;
 			}
 			if (m.type == TypeMessage::Score && mPhase == PhaseDuel::AttendreScore) {
@@ -76,6 +78,32 @@ namespace balafon {
 				return true;
 			}
 			return false;
+		}
+
+		bool Duel::NoteAEntendre(int64 tempsMs, int32 &lame, int64 &retardMs) noexcept {
+			if (mPhase != PhaseDuel::Ecouter || mEntendues >= mPhraseRecue.NombreDeNotes()) {
+				return false;
+			}
+			const Note &n = mPhraseRecue.NoteA(mEntendues);
+			const int64 due = n.tempsMs - PHRASE_DEBUT_MS + ECOUTE_DEBUT_MS;
+			if (tempsMs < due) {
+				return false;
+			}
+			lame = n.lame;
+			retardMs = tempsMs - due;
+			++mEntendues;
+			return true;
+		}
+
+		bool Duel::TerminerEcoute(int64 tempsMs) noexcept {
+			if (mPhase != PhaseDuel::Ecouter || mEntendues < mPhraseRecue.NombreDeNotes()) {
+				return false;
+			}
+			if (tempsMs < mPhraseRecue.DureeMs() - PHRASE_DEBUT_MS + ECOUTE_DEBUT_MS + ECOUTE_FIN_MS) {
+				return false;
+			}
+			mPhase = PhaseDuel::Repondre;
+			return true;
 		}
 
 		void Duel::TerminerReponse(int32 score, int32 reussies, int32 total, Message &aEnvoyer) noexcept {

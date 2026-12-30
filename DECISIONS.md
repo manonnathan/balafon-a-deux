@@ -120,3 +120,17 @@ avant ce changement se reprend si elle n'a pas de frappe vide ; sinon la reprise
 **Limite.** Le score et la série ne changent pas : marteler rapporte encore des points, donc un record possible, et le
 mode à deux compare des scores. À revoir avec les retours des testeurs.
 **Écarté.** Casser la série à chaque frappe vide (trop dur), retirer des points (changerait les records enregistrés).
+
+## D16 — La phrase de l'autre est rejouée avant la réponse (S5, 30/12/2026)
+**Choix.** Nouvelle phase « écouter » entre la réception et la réponse : un silence de 1 s, puis le jeu rejoue la phrase
+(son et lames animées), sans montrer les notes qui tombent ; elles tombent ensuite, pendant la réponse.
+**Pourquoi.** C'est le principe question-réponse : on entend, puis on rejoue. La phrase arrive entière, avec ses temps
+relatifs, et chaque note est jouée quand l'horloge locale atteint son temps : la latence décale le début, jamais le
+rythme. Testé avec 0, 80, 400 et 3000 ms de retard (`tests/test_duel.cpp`). Le format des messages ne change pas.
+**Écarté.** Envoyer chaque note dès qu'elle est frappée : les variations du réseau s'entendraient dans le rythme.
+
+## D17 — Les frappes d'une phrase sont datées par un chronomètre (S5, 30/12/2026)
+**Le défaut.** Elles l'étaient par l'horloge du son, qui s'arrête à la fin de la musique (40,5 s). Après une longue
+réflexion, les 6 notes tombaient au même instant : phrase de 0 ms, impossible à rejouer (mesuré, voir MESURES.md).
+**Choix.** Un `NkChrono` date les frappes ; la musique repart toutes les 20 mesures pendant la composition. Le jugement
+des réponses reste sur l'horloge du son : là, la musique dure toujours plus que la phrase.

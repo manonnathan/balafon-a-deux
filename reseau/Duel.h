@@ -6,7 +6,11 @@
 // propre Partie, sur sa propre horloge). L'hôte pose aux manches paires.
 //
 //   celui qui pose  : Composer -> (PHRASE envoyée) -> AttendreScore -> (SCORE reçu) -> manche suivante
-//   celui qui répond: AttendrePhrase -> (PHRASE reçue) -> Repondre -> (SCORE envoyé) -> manche suivante
+//   celui qui répond: AttendrePhrase -> (PHRASE reçue) -> Ecouter -> Repondre -> (SCORE envoyé) -> manche suivante
+//
+// S5 : Ecouter = la phrase de l'autre est REJOUÉE ici, à son rythme, avant la réponse. Elle arrive
+// entière, avec ses temps relatifs : chaque note est jouée selon l'horloge locale, donc le retard
+// du réseau et ses variations décalent le début de la phrase, jamais les écarts entre les notes.
 //
 // Le Duel ne connaît ni le réseau ni l'horloge : il reçoit des frappes horodatées
 // et des Messages, et rend les Messages à envoyer. Deux Duel reliés à la main
@@ -24,6 +28,8 @@ namespace balafon {
 		constexpr int32 DUEL_MANCHES = 4;    ///< 2 questions chacun
 		constexpr int32 PHRASE_NOTES = 6;    ///< frappes par phrase
 		constexpr int64 PHRASE_DEBUT_MS = 2000; ///< avance avant la 1re note de la réponse (le temps de la voir venir)
+		constexpr int64 ECOUTE_DEBUT_MS = 1000; ///< silence avant la phrase rejouée (2 temps à 120 bpm)
+		constexpr int64 ECOUTE_FIN_MS = 700;    ///< après la dernière note : on la laisse sonner
 
 		enum class RoleDuel : uint8 { Hote, Invite };
 
@@ -32,6 +38,7 @@ namespace balafon {
 			Composer,       ///< je pose : je joue ma phrase
 			AttendreScore,  ///< ma phrase est partie : l'autre la rejoue
 			AttendrePhrase, ///< l'autre compose
+			Ecouter,        ///< la phrase de l'autre est rejouée, à son rythme
 			Repondre,       ///< je rejoue la phrase de l'autre
 			Fini
 		};
@@ -54,6 +61,12 @@ namespace balafon {
 
 				/// Je réponds : la phrase à rejouer, en morceau (première note à PHRASE_DEBUT_MS).
 				const Morceau &PhraseARejouer() const noexcept { return mPhraseRecue; }
+
+				/// J'écoute : rend la prochaine note due à `tempsMs` (ms depuis le début de l'écoute), une par
+				/// appel ; faux s'il n'y en a pas encore. `retardMs` : de combien on la joue trop tard (une image au plus).
+				bool NoteAEntendre(int64 tempsMs, int32 &lame, int64 &retardMs) noexcept;
+				/// J'écoute : vrai (une fois) quand la phrase a fini de sonner ; c'est alors à moi de répondre.
+				bool TerminerEcoute(int64 tempsMs) noexcept;
 
 				/// Je réponds : ma Partie est finie ; `aEnvoyer` contient le message SCORE.
 				void TerminerReponse(int32 score, int32 reussies, int32 total, Message &aEnvoyer) noexcept;
@@ -81,6 +94,7 @@ namespace balafon {
 				int64 mDebutPhraseMs = 0;
 
 				Morceau mPhraseRecue;
+				usize mEntendues = 0; ///< notes de mPhraseRecue déjà rejouées pendant l'écoute
 				int32 mMonTotal = 0;
 				int32 mTotalAutre = 0;
 				int32 mDernierScoreAutre = 0;

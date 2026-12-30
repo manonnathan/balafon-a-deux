@@ -32,6 +32,27 @@ namespace {
 		return aEnvoyer;
 	}
 
+	/// L'écoute, à une cadence d'image irrégulière : note l'instant de chaque note. Rend le nombre de notes.
+	int32 Ecouter(Duel &d, int64 *instants, int64 &retardMax) {
+		int32 n = 0;
+		int64 t = 0;
+		retardMax = 0;
+		for (int32 image = 0; image < 20000; ++image) {
+			int32 lame = 0;
+			int64 retard = 0;
+			while (d.NoteAEntendre(t, lame, retard)) {
+				Egal("ecoute : la bonne lame", lame, d.PhraseARejouer().NoteA(static_cast<usize>(n)).lame);
+				instants[n++] = t - retard;
+				retardMax = retard > retardMax ? retard : retardMax;
+			}
+			if (d.TerminerEcoute(t)) {
+				return n;
+			}
+			t += 14 + (image * 7) % 6; // 14 à 19 ms
+		}
+		return -1;
+	}
+
 	/// Le joueur qui répond rejoue la phrase avec une erreur `retardMs` sur chaque note.
 	Message Repondre(Duel &d, int64 retardMs) {
 		Partie p;
@@ -121,6 +142,13 @@ int main() {
 		Message recu;
 		Egal("phrase transmise", Transmettre(phrase, recu), 1);
 		Egal("phrase acceptee", repond.Recevoir(recu), 1);
+		Egal("repond : ecoute d'abord", (long long)repond.Phase(), (long long)PhaseDuel::Ecouter);
+		int64 instants[PHRASE_MAX_NOTES];
+		int64 retardMax = 0;
+		Egal("ecoute : 6 notes", Ecouter(repond, instants, retardMax), PHRASE_NOTES);
+		Egal("ecoute : la 1re apres le silence", instants[0], ECOUTE_DEBUT_MS);
+		Egal("ecoute : la 6e a son rythme", instants[5] - instants[0], 350 * 5 + 40);
+		Egal("ecoute : jamais plus d'une image de retard", retardMax <= 19, 1);
 		Egal("repond : rejoue", (long long)repond.Phase(), (long long)PhaseDuel::Repondre);
 
 		// La phrase reçue commence à PHRASE_DEBUT_MS et garde les écarts d'origine, quelle que soit l'horloge.
@@ -149,6 +177,39 @@ int main() {
 	// --- Fini : plus rien n'est accepté ---
 	Message rien;
 	Egal("apres la fin : frappe ignoree", hote.NoterFrappe(0, 0, rien), 0);
+	Message m0;
+	int32 lame0 = 0;
+	int64 retard0 = 0;
+	Egal("apres la fin : rien a entendre", hote.NoteAEntendre(99999, lame0, retard0), 0);
+	Egal("apres la fin : pas d'ecoute a finir", hote.TerminerEcoute(99999), 0);
+
+	// --- La latence : une phrase livrée après 0, 80, 400 ou 3000 ms se rejoue exactement au même rythme ---
+	{
+		int64 reference[PHRASE_MAX_NOTES];
+		const int64 latences[4] = { 0, 80, 400, 3000 };
+		for (int32 k = 0; k < 4; ++k) {
+			Duel pose(RoleDuel::Hote), repond(RoleDuel::Invite);
+			pose.Commencer();
+			repond.Commencer();
+			const Message phrase = Composer(pose, 60000, 2); // composée après une minute de réflexion
+			// Tant que la phrase n'est pas livrée, celui qui répond attend et n'entend rien.
+			for (int64 t = 0; t < latences[k]; t += 16) {
+				Egal("en route : rien a entendre", repond.NoteAEntendre(t, lame0, retard0), 0);
+			}
+			Egal("en route : attend", (long long)repond.Phase(), (long long)PhaseDuel::AttendrePhrase);
+			Egal("livree", Transmettre(phrase, m0) && repond.Recevoir(m0), 1);
+			int64 instants[PHRASE_MAX_NOTES];
+			int64 retardMax = 0;
+			Egal("latence : 6 notes", Ecouter(repond, instants, retardMax), PHRASE_NOTES);
+			for (int32 i = 0; i < PHRASE_NOTES; ++i) {
+				if (k == 0) {
+					reference[i] = instants[i];
+				}
+				Egal("latence : meme rythme que sans retard", instants[i], reference[i]);
+			}
+		}
+	}
+
 	NkPrintfSortie("  duel : hote %d, invite %d\n", hote.MonTotal(), invite.MonTotal());
 
 	return verif::Bilan("test_duel");

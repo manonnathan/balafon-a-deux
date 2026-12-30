@@ -113,3 +113,26 @@ de courant pour le programme) après 7, 8, 9, 10 ou 11 s, puis relancé avec `--
 - L'écriture sur le disque a été bien plus lente ce jour-là (53 à 245 ms en moyenne, une à **2,4 s**), sans doute à cause
   d'autres programmes. L'image n'en a rien vu. Mais une coupure à ce moment-là perdrait plus que la seconde annoncée.
 - Le chargement dure plus longtemps qu'avant car il fabrique tout d'un coup, métronome compris. À remesurer en Release (S6).
+
+## S5 — le jeu à deux : la phrase rejouée et la longue réflexion (30/12/2026)
+**Méthode.** Machine M1, Debug, DirectX 11. Deux `balafon.exe --auto` sur la même machine, reliés par 127.0.0.1 ; l'hôte
+attend 42 s de plus avant sa première phrase (`--attente 42000`). Un essai avant la correction, un après.
+
+| Mesure | Avant | Après |
+|---|---|---|
+| Durée de la phrase posée après 43 s d'attente | **0 ms** (6 notes ensemble) | **1965 ms** |
+
+| Mesure, après | Hôte | Invité |
+|---|---|---|
+| Notes rejouées pendant l'écoute | 12 | 12 |
+| Retard d'une note sur le rythme de l'autre, moyen / max | 6,8 / 15 ms | 11,8 / 28 ms |
+| Octets envoyés | 66 | 66 |
+| Aller-retour | 21,01 ms | 19,87 ms |
+| Intervalle moyen entre images | 16,80 ms | 19,63 ms |
+| Images de plus de 33,3 ms | 2 sur 5262 | 149 sur 4458 |
+| Score final | 1200 | 600 |
+
+**Lecture.**
+- Une note est jouée à l'image qui suit son instant : le retard ne dépasse pas la durée d'une image, et ne s'ajoute pas
+  d'une note à l'autre.
+- L'invité a eu plus d'images lentes : les deux jeux partageaient la même machine. À remesurer entre deux machines (S6).

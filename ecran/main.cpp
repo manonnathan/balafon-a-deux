@@ -28,6 +28,7 @@
 //             --rejoindre <ip> [port]  à deux : je rejoins
 //             --editer              commence par l'éditeur de morceaux
 //             --auto                un automate joue (essais et mesures)
+//             --attente <ms>        à deux, l'automate attend avant de composer sa première phrase
 //             --images N            s'arrête seul après N images et écrit la mesure
 //             --sauvegarde <chemin> (défaut : sauvegarde.txt)
 //             --reprendre           reprend tout de suite la partie interrompue
@@ -73,6 +74,7 @@ namespace {
 	bool gCalibrer = false;
 	bool gEditer = false;
 	bool gAuto = false;
+	int64 gAttenteAuto = 0;
 	int64 gDecalage = 0;
 	bool gDecalageDonne = false;
 	bool gReprendre = false;
@@ -83,6 +85,9 @@ namespace {
 
 	/// Solo : les notes commencent 2 s après le lancement, le temps de les voir descendre.
 	constexpr int64 AVANCE_SOLO_MS = 2000;
+
+	/// À deux : pendant la composition, la musique repart après 20 mesures (la plus courte piste fabriquée dure 40,5 s).
+	constexpr int64 MUSIQUE_COMPOSER_MS = 40000;
 
 	/// Les touches des lames, par POSITION sur le clavier (NkKey suit le QWERTY) :
 	/// en AZERTY, ce sont Q S D F J K L M.
@@ -251,6 +256,10 @@ namespace {
 				const int32 lame = LamePourTouche(k);
 				if (lame < 0) {
 					return false;
+				}
+				if (gAuto) { // un essai ne doit pas dépendre de ce qui est tapé pendant qu'il tourne
+					logger.Info("[auto] touche de lame ignoree");
+					return true;
 				}
 				Frapper(lame);
 				return true;
@@ -561,7 +570,9 @@ namespace {
 				if (gMode == Mode::Duo && mDuel.Phase() == reseau::PhaseDuel::Composer) {
 					mAnim.Frapper(lame, EtatNote::AVenir);
 					reseau::Message m;
-					if (mDuel.NoterFrappe(lame, TempsSonMs() - mDecalageMs, m)) {
+					// S5 : un chronomètre, pas l'horloge du son. Celle-ci s'arrête à la fin de la musique (40 s) :
+					// après une longue réflexion, les 6 notes tombaient au même instant.
+					if (mDuel.NoterFrappe(lame, static_cast<int64>(mChronoPhrase.Elapsed().milliseconds), m)) {
 						mLiaison.Envoyer(m);
 					}
 					return;
@@ -644,15 +655,21 @@ namespace {
 					}
 				}
 
+				if (mPhaseVue == reseau::PhaseDuel::Ecouter) {
+					TickEcoutePhrase();
+				}
 				const reseau::PhaseDuel phase = mDuel.Phase();
 				if (phase != mPhaseVue) {
 					EntrerPhase(phase);
 					mPhaseVue = phase;
 				}
 
+				if (phase == reseau::PhaseDuel::Composer && TempsSonMs() >= MUSIQUE_COMPOSER_MS) {
+					mSon.LancerMusique(30000); // il réfléchit longtemps : la musique reprend, sur la mesure
+				}
 				if (gAuto && phase == reseau::PhaseDuel::Composer) {
 					// L'automate compose : une frappe toutes les 350 ou 450 ms.
-					const int64 t = TempsSonMs();
+					const int64 t = static_cast<int64>(mChronoPhrase.Elapsed().milliseconds);
 					if (t >= mProchaineFrappeAuto) {
 						const int32 k = mDuel.FrappesComposees();
 						Frapper((k * 3 + mDuel.Manche() * 2) % NB_LAMES);
@@ -661,13 +678,35 @@ namespace {
 				}
 			}
 
+			/// S5 : la phrase de l'autre, rejouée à son rythme sur l'horloge d'ici.
+			void TickEcoutePhrase() {
+				const int64 t = TempsSonMs();
+				int32 lame = 0;
+				int64 retard = 0;
+				while (mDuel.NoteAEntendre(t, lame, retard)) {
+					mSon.JouerLame(lame);
+					mAnim.Frapper(lame, EtatNote::AVenir);
+					++mNotesEntendues;
+					mSommeRetardEcoute += retard;
+					mMaxRetardEcoute = retard > mMaxRetardEcoute ? retard : mMaxRetardEcoute;
+				}
+				(void)mDuel.TerminerEcoute(t);
+			}
+
 			void EntrerPhase(reseau::PhaseDuel phase) {
 				logger.Info("[duo] manche {0} : {1}", mDuel.Manche() + 1, reseau::NomPhase(phase));
 				switch (phase) {
 					case reseau::PhaseDuel::Composer:
 						mJeuEnCours = false;
 						mSon.LancerMusique(30000); // l'accompagnement aide à poser un rythme
-						mProchaineFrappeAuto = 1000;
+						(void)mChronoPhrase.Reset();
+						mProchaineFrappeAuto = 1000 + (mDuel.Manche() < 2 ? gAttenteAuto : 0);
+						break;
+					case reseau::PhaseDuel::Ecouter:
+						mJeuEnCours = false;
+						logger.Info("[duo] phrase recue : {0} notes sur {1} ms", mDuel.PhraseARejouer().NombreDeNotes(),
+									mDuel.PhraseARejouer().DureeMs() - reseau::PHRASE_DEBUT_MS);
+						mSon.LancerMusique(mDuel.PhraseARejouer().DureeMs() + 3000);
 						break;
 					case reseau::PhaseDuel::Repondre:
 						mPartie.Charger(mDuel.PhraseARejouer());
@@ -771,8 +810,9 @@ namespace {
 						return gRole == reseau::RoleDuel::Hote ? "J'accueille : en attente de l'autre joueur..."
 																: "Je rejoins l'autre joueur...";
 					case reseau::PhaseDuel::Composer:       return "A toi de poser la question : joue 6 notes !";
-					case reseau::PhaseDuel::AttendreScore:  return "L'autre rejoue ta phrase...";
+					case reseau::PhaseDuel::AttendreScore:  return "L'autre ecoute puis rejoue ta phrase...";
 					case reseau::PhaseDuel::AttendrePhrase: return "L'autre compose sa phrase...";
+					case reseau::PhaseDuel::Ecouter:        return "Ecoute sa phrase...";
 					case reseau::PhaseDuel::Repondre:       return "Rejoue sa phrase !";
 					case reseau::PhaseDuel::Fini:
 						return mDuel.MonTotal() > mDuel.TotalAutre()   ? "Fini : tu gagnes !"
@@ -881,6 +921,11 @@ namespace {
 					static_cast<unsigned long long>(mLiaison.OctetsRecus()), mLiaison.PaquetsRejetes(),
 					static_cast<float64>(mLiaison.AllerRetourMs()), mDuel.MonTotal(), mDuel.TotalAutre());
 				logger.Info("{0}", ligne.CStr());
+				if (mNotesEntendues > 0) {
+					logger.Info("[mesure ecoute] {0} notes rejouees ; retard sur le rythme de l'autre : moyen {1} ms, max {2} ms",
+								mNotesEntendues,
+								NkPrintf("%.1f", static_cast<float64>(mSommeRetardEcoute) / mNotesEntendues).CStr(), mMaxRetardEcoute);
+				}
 			}
 
 			// ── État ────────────────────────────────────────────────────────────
@@ -913,6 +958,9 @@ namespace {
 			NkVector<reseau::Message> mEnAttente;
 			reseau::PhaseDuel mPhaseVue = reseau::PhaseDuel::Connexion;
 			bool mAEteRelie = false;
+			int32 mNotesEntendues = 0;  ///< S5 : mesure de l'écoute
+			int64 mSommeRetardEcoute = 0;
+			int64 mMaxRetardEcoute = 0;
 			NkString mMessageErreur;
 
 			Ecran mEcran = Ecran::Jeu;
@@ -922,6 +970,7 @@ namespace {
 			int64 mDecalageMs = 0;
 			int64 mProchaineFrappeAuto = 0;
 			NkChrono mChronoFin;
+			NkChrono mChronoPhrase;     ///< S5 : date les frappes de la phrase que je compose
 
 			ecran::AnimLames mAnim;
 			NkChrono mDerniereImage;
@@ -940,7 +989,7 @@ namespace {
 NKENTSEU_DEFINE_APP_DATA(([]() {
 	nkentseu::NkAppData d{};
 	d.appName = "Balafon";
-	d.appVersion = "0.4.1";
+	d.appVersion = "0.5.0";
 	return d;
 })());
 
@@ -961,6 +1010,8 @@ int nkmain(const nkentseu::NkEntryState &state) {
 			gEditer = true;
 		} else if (a == "--auto") {
 			gAuto = true;
+		} else if (a == "--attente" && suivant && state.args[i + 1].ToInt64(s)) {
+			gAttenteAuto = s;
 		} else if (a == "--decalage" && suivant && state.args[i + 1].ToInt64(s)) {
 			gDecalage = s;
 			gDecalageDonne = true;
